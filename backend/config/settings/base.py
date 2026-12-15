@@ -67,10 +67,14 @@ USE_I18N = False
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CORS_ALLOWED_ORIGINS = _env_list(
-    "CORS_ALLOWED_ORIGINS",
-    "http://localhost:5173,http://127.0.0.1:5173",
-)
+CORS_ALLOWED_ORIGINS = [
+    origin.rstrip("/")
+    for origin in _env_list(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    )
+    if origin.startswith(("http://", "https://"))
+]
 CORS_ALLOW_METHODS = ["GET", "POST", "OPTIONS"]
 
 ENABLE_API_DOCS = _env_bool("ENABLE_API_DOCS", True)

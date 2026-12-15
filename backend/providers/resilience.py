@@ -18,11 +18,28 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
 
+def normalize_redis_url(raw: str) -> str:
+    """Normalize pasted Redis URLs, handling quotes and Upstash redis-cli --tls snippets."""
+    cleaned = raw.strip().strip('"').strip("'")
+    if not cleaned:
+        return ""
+    if "redis://" in cleaned or "rediss://" in cleaned:
+        tokens = cleaned.split()
+        has_tls = "--tls" in tokens
+        for token in tokens:
+            if token.startswith(("redis://", "rediss://")):
+                if has_tls and token.startswith("redis://"):
+                    return "rediss://" + token[len("redis://") :]
+                return token
+    return cleaned
+
+
 class ResilientCache:
     """Async Redis JSON cache with automatic in-memory fallback on Redis errors/timeouts."""
 
     def __init__(self, redis_url: str | None = None, max_local_items: int = 4096) -> None:
-        self._redis_url = (redis_url if redis_url is not None else settings.REDIS_URL).strip()
+        raw_url = redis_url if redis_url is not None else settings.REDIS_URL
+        self._redis_url = normalize_redis_url(raw_url)
         self._redis: Redis | None = None
         self._redis_disabled_until = 0.0
         # Store (expires_epoch, json_str) so varying per-key TTLs work accurately in local memory.
@@ -37,12 +54,20 @@ class ResilientCache:
         if time.monotonic() < self._redis_disabled_until:
             return None
         if self._redis is None:
-            self._redis = Redis.from_url(
-                self._redis_url,
-                decode_responses=True,
-                socket_timeout=0.5,
-                socket_connect_timeout=0.5,
-            )
+            try:
+                self._redis = Redis.from_url(
+                    self._redis_url,
+                    decode_responses=True,
+                    socket_timeout=1.5,
+                    socket_connect_timeout=1.5,
+                )
+            except (RedisError, ValueError, OSError) as exc:
+                logger.warning(
+                    "Invalid REDIS_URL (%s); failing over permanently to LocMemCache.", exc
+                )
+                self._redis_url = ""
+                self._mark_redis_down(exc)
+                return None
         return self._redis
 
     def _mark_redis_down(self, exc: Exception) -> None:

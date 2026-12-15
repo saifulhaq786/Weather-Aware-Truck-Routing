@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import respx
 from providers.geocoding.geoapify import GeoapifyGeocodingProvider
-from providers.resilience import ResilientCache
+from providers.resilience import ResilientCache, normalize_redis_url
 from providers.routing.here import HereRoutingProvider
 from providers.routing.osrm import OsrmRoutingProvider
 from providers.routing.tomtom import (
@@ -192,6 +192,17 @@ async def test_resilient_cache_falls_back_on_broken_redis() -> None:
     val = await cache.get_json("test:key")
     assert val == {"ok": True}
     await cache.aclose()
+
+    # Invalid URL scheme (e.g. REST URL) must gracefully fall back instead of crashing 500.
+    bad_scheme_cache = ResilientCache(redis_url="https://example.upstash.io")
+    assert bad_scheme_cache._get_redis() is None
+    await bad_scheme_cache.set_json("test:bad", {"ok": True}, ttl_seconds=60)
+    assert await bad_scheme_cache.get_json("test:bad") == {"ok": True}
+
+    assert (
+        normalize_redis_url("redis-cli --tls -u redis://default:tok@example.upstash.io:6379")
+        == "rediss://default:tok@example.upstash.io:6379"
+    )
 
 
 @respx.mock
