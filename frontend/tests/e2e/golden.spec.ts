@@ -1,0 +1,315 @@
+import { expect, test } from '@playwright/test';
+
+function makeB64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(bin);
+}
+
+function buildMockTripResponse(checkpointCountPerRoute = 18) {
+  const activeCount = 40;
+  const idxBuf = new ArrayBuffer(activeCount * 2);
+  const idxView = new DataView(idxBuf);
+  const feather = new Uint8Array(activeCount).fill(255);
+  const risk = new Uint8Array(49 * activeCount);
+  const wind = new Uint8Array(49 * activeCount);
+  const rain = new Uint8Array(49 * activeCount);
+  const snow = new Uint8Array(49 * activeCount);
+
+  for (let i = 0; i < activeCount; i++) {
+    idxView.setUint16(i * 2, i * 2, true);
+  }
+  for (let h = 0; h < 49; h++) {
+    for (let i = 0; i < activeCount; i++) {
+      risk[h * activeCount + i] = h < 12 ? 210 : 30;
+      wind[h * activeCount + i] = h < 12 ? 175 : 25;
+      snow[h * activeCount + i] = h === 3 ? 165 : 0;
+    }
+  }
+
+  const makeCheckpoints = (_routeId: string, hasNoTravel: boolean) =>
+    Array.from({ length: checkpointCountPerRoute }, (_, idx) => ({
+      checkpoint_index: idx,
+      mile_marker: idx * 10,
+      segment_miles_weight: 10,
+      lat: 41.14 - (idx / checkpointCountPerRoute) * 0.38,
+      lng: -104.82 - (idx / checkpointCountPerRoute) * 7.07,
+      eta_utc: '2026-12-15T18:00:00Z',
+      eta_local: '2026-12-15T11:00:00-07:00',
+      eta_offset_hours: idx * 0.5,
+      timezone_iana: 'America/Denver',
+      timezone_abbr: 'MST',
+      wind_mph: hasNoTravel && idx === 3 ? 47.2 : 18.0,
+      wind_gust_mph: 56.0,
+      rain_in_hr: 0.0,
+      snow_in_hr: idx === 5 ? 2.4 : 0.0,
+      weather_status: 'ok',
+      gust_advisory: false,
+      base_risk: hasNoTravel && idx === 3 ? 'SEVERE' : 'LOW',
+      final_risk: hasNoTravel && idx === 3 ? 'NO_TRAVEL' : 'LOW',
+      load_escalated: hasNoTravel && idx === 3,
+      dominant_hazard: hasNoTravel && idx === 3 ? 'WIND' : 'NONE',
+      triggered_rules:
+        hasNoTravel && idx === 3
+          ? [
+              {
+                code: 'LOAD_WIND_45_54_OVER_30K',
+                category: 'load',
+                from_risk: 'SEVERE',
+                to_risk: 'NO_TRAVEL',
+                reason:
+                  'Wind 47.2 mph (45-54) + load 38,000 lb (>30,000 lb) -> Escalated to No Travel',
+              },
+            ]
+          : [],
+    }));
+
+  return {
+    request_id: 'req_mock_e2e',
+    meta: {
+      routing_provider: 'tomtom',
+      weather_source: 'open_meteo',
+      weather_grid_deg: 0.1,
+      weather_nodes_fetched: 24,
+      cache_hits: { route: false, weather_nodes: 0 },
+      compute_ms: 420,
+      forecast_truncated: false,
+    },
+    origin: { label: 'Cheyenne, WY', lat: 41.139981, lng: -104.820246 },
+    destination: { label: 'Salt Lake City, UT', lat: 40.760779, lng: -111.891047 },
+    departure_utc: '2026-12-15T15:00:00Z',
+    departure_local: '2026-12-15T08:00:00-07:00',
+    departure_timezone: 'America/Denver',
+    interval_miles: 10,
+    load_weight_lbs: 38000,
+    recommended_route_id: 'route_2',
+    all_routes_impassable: false,
+    winning_criterion: 'safety_no_travel',
+    recommendation_rationale:
+      'Safest passable option: 0.0 No Travel mi (I-80 W has 50.0 No Travel mi).',
+    departure_advisory: {
+      delay_hours: 4,
+      suggested_departure_utc: '2026-12-15T19:00:00Z',
+      suggested_departure_local: '2026-12-15T12:00:00-07:00',
+      suggested_route_id: 'route_1',
+      expected_no_travel_miles: 0,
+      reason: 'Delaying departure by +4h clears high winds along I-80 W.',
+    },
+    warnings: [],
+    routes: [
+      {
+        route_id: 'route_2',
+        label: 'I-25 S / I-70 W via Grand Junction',
+        source: 'api_alternative',
+        is_recommended: true,
+        recommendation_rank: 1,
+        recommendation_reason: 'Safest passable option: 0.0 No Travel mi.',
+        eta_tier_used: 'instruction_anchors',
+        total_distance_miles: 540.0,
+        duration_seconds: 28620,
+        eta_arrival_utc: '2026-12-15T22:57:00Z',
+        eta_arrival_local: '2026-12-15T15:57:00-07:00',
+        avg_risk_score: 1.15,
+        max_risk_level: 'LOW',
+        has_no_travel: false,
+        load_escalated_count: 0,
+        load_escalated_miles: 0,
+        has_uncertain_forecast: false,
+        risk_breakdown: {
+          low_miles: 540,
+          moderate_miles: 0,
+          high_miles: 0,
+          severe_miles: 0,
+          no_travel_miles: 0,
+        },
+        geometry_geojson: {
+          type: 'LineString',
+          coordinates: [
+            [-104.82, 41.14],
+            [-108.55, 39.06],
+            [-111.89, 40.76],
+          ],
+        },
+        checkpoints: makeCheckpoints('route_2', false),
+      },
+      {
+        route_id: 'route_1',
+        label: 'I-80 W via Rawlins',
+        source: 'api_primary',
+        is_recommended: false,
+        recommendation_rank: 2,
+        recommendation_reason: '50.0 No Travel mi under 38,000 lb load',
+        eta_tier_used: 'instruction_anchors',
+        total_distance_miles: 438.4,
+        duration_seconds: 23760,
+        eta_arrival_utc: '2026-12-15T21:36:00Z',
+        eta_arrival_local: '2026-12-15T14:36:00-07:00',
+        avg_risk_score: 2.1,
+        max_risk_level: 'NO_TRAVEL',
+        has_no_travel: true,
+        load_escalated_count: 1,
+        load_escalated_miles: 50,
+        has_uncertain_forecast: false,
+        risk_breakdown: {
+          low_miles: 388.4,
+          moderate_miles: 0,
+          high_miles: 0,
+          severe_miles: 0,
+          no_travel_miles: 50,
+        },
+        geometry_geojson: {
+          type: 'LineString',
+          coordinates: [
+            [-104.82, 41.14],
+            [-108.0, 41.6],
+            [-111.89, 40.76],
+          ],
+        },
+        checkpoints: makeCheckpoints('route_1', true),
+      },
+      {
+        route_id: 'route_3',
+        label: 'I-84 W / US-30',
+        source: 'detour_left',
+        is_recommended: false,
+        recommendation_rank: 3,
+        recommendation_reason: 'Longer northern detour',
+        eta_tier_used: 'steps',
+        total_distance_miles: 585.0,
+        duration_seconds: 31000,
+        eta_arrival_utc: '2026-12-15T23:40:00Z',
+        eta_arrival_local: '2026-12-15T16:40:00-07:00',
+        avg_risk_score: 1.4,
+        max_risk_level: 'MODERATE',
+        has_no_travel: false,
+        load_escalated_count: 0,
+        load_escalated_miles: 0,
+        has_uncertain_forecast: false,
+        risk_breakdown: {
+          low_miles: 485,
+          moderate_miles: 100,
+          high_miles: 0,
+          severe_miles: 0,
+          no_travel_miles: 0,
+        },
+        geometry_geojson: {
+          type: 'LineString',
+          coordinates: [
+            [-104.82, 41.14],
+            [-108.2, 42.8],
+            [-111.89, 40.76],
+          ],
+        },
+        checkpoints: makeCheckpoints('route_3', false),
+      },
+    ],
+    heatmap: {
+      base_utc: '2026-12-15T15:00:00Z',
+      hour_count: 49,
+      grid: {
+        width: 16,
+        height: 8,
+        bbox: [-112.4, 38.6, -104.2, 43.1],
+        merc_y_north: 0.365,
+        merc_y_south: 0.383,
+        cell_size_miles: 12,
+        buffer_miles: 30,
+        active_cell_count: activeCount,
+      },
+      quantization: {
+        scheme: 'piecewise_risk_bands_v1',
+        stops: [51, 102, 153, 204],
+        bands: [0, 51, 102, 153, 204, 255],
+        band_labels: ['LOW', 'MODERATE', 'HIGH', 'SEVERE', 'NO_TRAVEL'],
+        wind_max_mph: 75,
+        rain_max_in_hr: 2,
+        snow_max_in_hr: 5,
+        wind_stops_mph: [0, 25, 35, 45, 55, 75],
+        rain_stops_in_hr: [0, 0.1, 0.25, 0.5, 1, 2],
+        snow_stops_in_hr: [0, 0.5, 1, 2, 3, 5],
+      },
+      cell_indices_b64: makeB64(new Uint8Array(idxBuf)),
+      feather_alpha_b64: makeB64(feather),
+      frames_risk_b64: makeB64(risk),
+      frames_wind_b64: makeB64(wind),
+      frames_rain_b64: makeB64(rain),
+      frames_snow_b64: makeB64(snow),
+    },
+  };
+}
+
+test('GS-1 route recommendation, 60fps heatmap scrub, layer switches, and zero-DOM checkpoints', async ({
+  page,
+}) => {
+  const payload = buildMockTripResponse(300); // 900 checkpoints across 3 routes
+
+  await page.route('**/api/v1/health/', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' })
+  );
+  await page.route('**/api/v1/trips/analyze/', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(payload),
+    })
+  );
+  // Keep OpenFreeMap offline-deterministic in headless CI
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ version: 8, sources: {}, layers: [] }),
+    })
+  );
+
+  await page.goto('/');
+  await page.getByTestId('analyze-routes-btn').click();
+
+  await expect(page.getByTestId('route-card-list')).toBeVisible();
+  await expect(page.getByTestId('route-card-route_2')).toContainText('RECOMMENDED');
+  await expect(page.getByTestId('route-card-route_1')).toContainText('NO TRAVEL TRIGGERED');
+
+  // Assert zero DOM checkpoint markers even with 900 total checkpoints (only Origin A + Dest B)
+  const domMarkers = await page.locator('.maplibregl-marker').count();
+  expect(domMarkers).toBeLessThanOrEqual(2);
+
+  // Run 4x heatmap playback and check JS frame rendering budget
+  await page.getByTestId('speed-4x').click();
+  await page.getByTestId('heatmap-play-btn').click();
+  await page.waitForTimeout(900);
+  await page.getByTestId('heatmap-play-btn').click();
+
+  const perf = await page.evaluate(() => window.__SPOTTER_PERF__);
+  expect(perf).toBeDefined();
+  expect(perf!.framesRendered).toBeGreaterThan(5);
+  const sorted = [...perf!.samplesMs].sort((a, b) => a - b);
+  const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
+  expect(p95).toBeLessThanOrEqual(8.0);
+
+  // Layer switching & theme toggle
+  await page.getByTestId('layer-tab-snow').click();
+  await expect(page.getByText('Snowfall (in/hr)')).toBeVisible();
+  await page.getByTestId('theme-toggle-btn').click();
+});
+
+test('mobile viewport 375x812 renders without horizontal overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.route('**/api/v1/health/', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' })
+  );
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ version: 8, sources: {}, layers: [] }),
+    })
+  );
+
+  await page.goto('/');
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(overflow).toBe(false);
+});

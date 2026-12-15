@@ -1,0 +1,511 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Map, {
+  AttributionControl,
+  Layer,
+  Marker,
+  NavigationControl,
+  Source,
+} from '@vis.gl/react-maplibre';
+import type { MapLayerMouseEvent, MapRef } from '@vis.gl/react-maplibre';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  createHeatmapEngine,
+  type HeatmapEngineState,
+  paintHeatmapImageData,
+  renderHeatmapFrame,
+  updateEngineTheme,
+} from '../../map/heatmapEngine';
+import { useTripStore } from '../../store/useTripStore';
+import { CheckpointInspector } from './CheckpointInspector';
+import { HeatmapScrubberBar } from './HeatmapScrubberBar';
+import { LayerSwitcher } from './LayerSwitcher';
+import { MapLegend } from './MapLegend';
+import {
+  buildCheckpointsGeoJson,
+  buildRoutesGeoJson,
+  FALLBACK_BLANK_STYLE,
+  findRoadOrLabelBeforeId,
+  getRiskCircleColorExpression,
+} from './MapStyleLayers';
+
+const STYLE_DARK =
+  (import.meta.env.VITE_MAP_STYLE_DARK as string | undefined) ||
+  'https://tiles.openfreemap.org/styles/dark';
+const STYLE_LIGHT =
+  (import.meta.env.VITE_MAP_STYLE_LIGHT as string | undefined) ||
+  'https://tiles.openfreemap.org/styles/positron';
+
+interface HoverPillState {
+  x: number;
+  y: number;
+  mile: number;
+  risk: string;
+  wind: number;
+  rain: number;
+  snow: number;
+}
+
+export function RouteMap() {
+  const analysis = useTripStore((s) => s.analysis);
+  const selectedRouteId = useTripStore((s) => s.selectedRouteId);
+  const hoveredRouteId = useTripStore((s) => s.hoveredRouteId);
+  const selectedCheckpointIndex = useTripStore((s) => s.selectedCheckpointIndex);
+  const heatmapMetric = useTripStore((s) => s.heatmapMetric);
+  const heatmapVisible = useTripStore((s) => s.heatmapVisible);
+  const heatmapOpacity = useTripStore((s) => s.heatmapOpacity);
+  const sliderHour = useTripStore((s) => s.sliderHour);
+  const resolvedTheme = useTripStore((s) => s.resolvedTheme);
+
+  const setSelectedRouteId = useTripStore((s) => s.setSelectedRouteId);
+  const setSelectedCheckpointIndex = useTripStore((s) => s.setSelectedCheckpointIndex);
+
+  const mapWrapperRef = useRef<MapRef | null>(null);
+  const nativeMapRef = useRef<MapLibreMap | null>(null);
+  const engineRef = useRef<HeatmapEngineState | null>(null);
+
+  const [styleLoadFailed, setStyleLoadFailed] = useState(false);
+  const [webglLost, setWebglLost] = useState(false);
+  const [beforeId, setBeforeId] = useState<string | undefined>(undefined);
+  const [hoverPill, setHoverPill] = useState<HoverPillState | null>(null);
+  const [cursorPointer, setCursorPointer] = useState(false);
+  const [mapVersion, setMapVersion] = useState(0);
+
+  const mapStyle = styleLoadFailed
+    ? FALLBACK_BLANK_STYLE
+    : resolvedTheme === 'dark'
+      ? STYLE_DARK
+      : STYLE_LIGHT;
+
+  // Build imperative heatmap engine once whenever trip payload changes
+  useEffect(() => {
+    if (!analysis) {
+      engineRef.current = null;
+      return;
+    }
+    engineRef.current = createHeatmapEngine(analysis.heatmap, resolvedTheme);
+    renderHeatmapFrame(engineRef.current, sliderHour, heatmapMetric, nativeMapRef.current);
+  }, [analysis]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Update LUT colors immediately on theme change
+  useEffect(() => {
+    if (!engineRef.current) return;
+    updateEngineTheme(engineRef.current, resolvedTheme);
+    renderHeatmapFrame(engineRef.current, sliderHour, heatmapMetric, nativeMapRef.current);
+  }, [resolvedTheme, sliderHour, heatmapMetric]);
+
+  // Fit bounds when analysis loads or selected route changes
+  useEffect(() => {
+    const map = nativeMapRef.current;
+    if (!map || !analysis) return;
+    const [w, s, e, n] = analysis.heatmap.grid.bbox;
+    const isDesktop = window.innerWidth >= 1024;
+    map.fitBounds(
+      [
+        [w, s],
+        [e, n],
+      ],
+      {
+        padding: isDesktop
+          ? { top: 64, right: 48, bottom: 130, left: 48 }
+          : { top: 76, right: 24, bottom: 220, left: 24 },
+        duration: 650,
+      }
+    );
+  }, [analysis]);
+
+  const initialHeatmapUrl = useMemo(() => {
+    if (!analysis) return undefined;
+    const tempEngine = createHeatmapEngine(analysis.heatmap, resolvedTheme);
+    const imgData = paintHeatmapImageData(tempEngine, 0, heatmapMetric);
+    const canvas = document.createElement('canvas');
+    canvas.width = imgData.width;
+    canvas.height = imgData.height;
+    const ctx = canvas.getContext('2d');
+    ctx?.putImageData(imgData, 0, 0);
+    return canvas.toDataURL();
+  }, [analysis]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const routesGeoJson = useMemo(() => (analysis ? buildRoutesGeoJson(analysis) : null), [analysis]);
+  const checkpointsGeoJson = useMemo(
+    () => (analysis ? buildCheckpointsGeoJson(analysis) : null),
+    [analysis]
+  );
+  const riskColorExpr = useMemo(() => getRiskCircleColorExpression(resolvedTheme), [resolvedTheme]);
+
+  const syncBeforeId = useCallback((map: MapLibreMap) => {
+    setBeforeId(findRoadOrLabelBeforeId(map));
+  }, []);
+
+  const handleLoad = useCallback(() => {
+    const map = mapWrapperRef.current?.getMap() ?? null;
+    nativeMapRef.current = map;
+    if (!map) return;
+    syncBeforeId(map);
+
+    const canvas = map.getCanvas();
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      setWebglLost(true);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      setWebglLost(false);
+    });
+
+    if (engineRef.current) {
+      renderHeatmapFrame(engineRef.current, sliderHour, heatmapMetric, map);
+    }
+  }, [syncBeforeId, sliderHour, heatmapMetric]);
+
+  const handleMouseMove = useCallback((e: MapLayerMouseEvent) => {
+    const map = nativeMapRef.current;
+    if (!map) return;
+    const features = e.features ?? [];
+    const cpFeat = features.find((f) => f.layer?.id?.startsWith('checkpoints-'));
+    if (cpFeat && cpFeat.properties) {
+      setCursorPointer(true);
+      setHoverPill({
+        x: e.point.x,
+        y: e.point.y,
+        mile: Number(cpFeat.properties.mile_marker ?? 0),
+        risk: String(cpFeat.properties.final_risk ?? 'LOW'),
+        wind: Number(cpFeat.properties.wind_mph ?? 0),
+        rain: Number(cpFeat.properties.rain_in_hr ?? 0),
+        snow: Number(cpFeat.properties.snow_in_hr ?? 0),
+      });
+      return;
+    }
+    const routeFeat = features.find((f) => f.layer?.id === 'routes-hitarea');
+    setCursorPointer(Boolean(routeFeat));
+    setHoverPill(null);
+  }, []);
+
+  const handleClick = useCallback(
+    (e: MapLayerMouseEvent) => {
+      const features = e.features ?? [];
+      const cpFeat = features.find((f) => f.layer?.id?.startsWith('checkpoints-'));
+      if (cpFeat && cpFeat.properties) {
+        const routeId = String(cpFeat.properties.route_id ?? '');
+        const cpIdx = Number(cpFeat.properties.checkpoint_index ?? 0);
+        if (routeId) setSelectedRouteId(routeId);
+        setSelectedCheckpointIndex(cpIdx);
+        return;
+      }
+      const routeFeat = features.find((f) => f.layer?.id === 'routes-hitarea');
+      if (routeFeat && routeFeat.properties?.route_id) {
+        setSelectedRouteId(String(routeFeat.properties.route_id));
+      }
+    },
+    [setSelectedCheckpointIndex, setSelectedRouteId]
+  );
+
+  const activeRouteId = selectedRouteId ?? analysis?.recommended_route_id ?? '';
+  const highlightRouteId = hoveredRouteId ?? activeRouteId;
+
+  const heatmapCoords:
+    [[number, number], [number, number], [number, number], [number, number]] | null = analysis
+    ? [
+        [analysis.heatmap.grid.bbox[0], analysis.heatmap.grid.bbox[3]],
+        [analysis.heatmap.grid.bbox[2], analysis.heatmap.grid.bbox[3]],
+        [analysis.heatmap.grid.bbox[2], analysis.heatmap.grid.bbox[1]],
+        [analysis.heatmap.grid.bbox[0], analysis.heatmap.grid.bbox[1]],
+      ]
+    : null;
+
+  return (
+    <div className="relative h-full w-full overflow-hidden">
+      <Map
+        key={mapVersion}
+        ref={mapWrapperRef}
+        initialViewState={{ longitude: -98.5, latitude: 39.8, zoom: 3.7 }}
+        mapStyle={mapStyle}
+        attributionControl={false}
+        interactiveLayerIds={
+          analysis
+            ? [
+                'checkpoints-critical',
+                'checkpoints-detail',
+                'checkpoints-every-5th',
+                'routes-hitarea',
+              ]
+            : undefined
+        }
+        cursor={cursorPointer ? 'pointer' : 'grab'}
+        onLoad={handleLoad}
+        onStyleData={() => {
+          const map = mapWrapperRef.current?.getMap();
+          if (map) {
+            nativeMapRef.current = map;
+            syncBeforeId(map);
+            if (engineRef.current) {
+              renderHeatmapFrame(engineRef.current, sliderHour, heatmapMetric, map);
+            }
+          }
+        }}
+        onError={() => {
+          if (!styleLoadFailed) setStyleLoadFailed(true);
+        }}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={() => {
+          setHoverPill(null);
+          setCursorPointer(false);
+        }}
+        onClick={handleClick}
+        style={{ width: '100%', height: '100%' }}
+      >
+        <NavigationControl position="top-left" showCompass={false} />
+        <AttributionControl
+          position="bottom-right"
+          customAttribution="Weather: Open-Meteo (CC BY 4.0) · Geocoding: Geoapify"
+        />
+
+        {analysis && heatmapCoords && initialHeatmapUrl && (
+          <Source
+            id="corridor-weather"
+            type="image"
+            url={initialHeatmapUrl}
+            coordinates={heatmapCoords}
+          >
+            <Layer
+              id="corridor-weather-raster"
+              type="raster"
+              beforeId={beforeId}
+              layout={{ visibility: heatmapVisible ? 'visible' : 'none' }}
+              paint={{
+                'raster-opacity': heatmapOpacity,
+                'raster-resampling': 'linear',
+                'raster-fade-duration': 0,
+              }}
+            />
+          </Source>
+        )}
+
+        {routesGeoJson && (
+          <Source id="routes" type="geojson" data={routesGeoJson}>
+            <Layer
+              id="routes-casing-alt"
+              type="line"
+              filter={['!=', ['get', 'route_id'], highlightRouteId]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': resolvedTheme === 'dark' ? '#0F172A' : '#FFFFFF',
+                'line-width': 7,
+                'line-opacity': 0.55,
+              }}
+            />
+            <Layer
+              id="routes-line-alt"
+              type="line"
+              filter={['!=', ['get', 'route_id'], highlightRouteId]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': resolvedTheme === 'dark' ? '#94A3B8' : '#64748B',
+                'line-width': 4,
+                'line-opacity': 0.72,
+                'line-dasharray': [2, 1.5],
+              }}
+            />
+            <Layer
+              id="routes-casing-selected"
+              type="line"
+              filter={['==', ['get', 'route_id'], highlightRouteId]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': resolvedTheme === 'dark' ? '#0F172A' : '#FFFFFF',
+                'line-width': 10,
+                'line-opacity': 0.9,
+              }}
+            />
+            <Layer
+              id="routes-line-selected"
+              type="line"
+              filter={['==', ['get', 'route_id'], highlightRouteId]}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': resolvedTheme === 'dark' ? '#38BDF8' : '#0284C7',
+                'line-width': 6,
+                'line-opacity': 1,
+              }}
+            />
+            <Layer
+              id="routes-hitarea"
+              type="line"
+              paint={{ 'line-color': '#000000', 'line-width': 18, 'line-opacity': 0 }}
+            />
+          </Source>
+        )}
+
+        {checkpointsGeoJson && (
+          <Source id="checkpoints" type="geojson" data={checkpointsGeoJson}>
+            <Layer
+              id="checkpoints-every-5th"
+              type="circle"
+              minzoom={0}
+              maxzoom={8}
+              filter={[
+                'all',
+                ['in', ['get', 'final_risk'], ['literal', ['LOW', 'MODERATE']]],
+                ['==', ['%', ['get', 'checkpoint_index'], 5], 0],
+              ]}
+              paint={{
+                'circle-color': riskColorExpr,
+                'circle-radius': ['match', ['get', 'final_risk'], 'MODERATE', 5, 4],
+                'circle-stroke-width': 1.5,
+                'circle-stroke-color': resolvedTheme === 'dark' ? '#0F172A' : '#FFFFFF',
+                'circle-opacity': ['case', ['==', ['get', 'route_id'], activeRouteId], 0.95, 0.25],
+                'circle-stroke-opacity': [
+                  'case',
+                  ['==', ['get', 'route_id'], activeRouteId],
+                  0.95,
+                  0.25,
+                ],
+              }}
+            />
+            <Layer
+              id="checkpoints-detail"
+              type="circle"
+              minzoom={7.5}
+              filter={['in', ['get', 'final_risk'], ['literal', ['LOW', 'MODERATE']]]}
+              paint={{
+                'circle-color': riskColorExpr,
+                'circle-radius': ['match', ['get', 'final_risk'], 'MODERATE', 5.5, 4],
+                'circle-stroke-width': 1.5,
+                'circle-stroke-color': resolvedTheme === 'dark' ? '#0F172A' : '#FFFFFF',
+                'circle-opacity': [
+                  '*',
+                  ['interpolate', ['linear'], ['zoom'], 7.5, 0, 8.5, 0.95],
+                  ['case', ['==', ['get', 'route_id'], activeRouteId], 1, 0.25],
+                ],
+                'circle-stroke-opacity': [
+                  '*',
+                  ['interpolate', ['linear'], ['zoom'], 7.5, 0, 8.5, 0.95],
+                  ['case', ['==', ['get', 'route_id'], activeRouteId], 1, 0.25],
+                ],
+              }}
+            />
+            <Layer
+              id="checkpoints-critical"
+              type="circle"
+              minzoom={0}
+              filter={['in', ['get', 'final_risk'], ['literal', ['HIGH', 'SEVERE', 'NO_TRAVEL']]]}
+              paint={{
+                'circle-color': riskColorExpr,
+                'circle-radius': [
+                  'match',
+                  ['get', 'final_risk'],
+                  'HIGH',
+                  7,
+                  'SEVERE',
+                  8.5,
+                  'NO_TRAVEL',
+                  10,
+                  6,
+                ],
+                'circle-stroke-width': 2,
+                'circle-stroke-color': '#FFFFFF',
+                'circle-opacity': ['case', ['==', ['get', 'route_id'], activeRouteId], 1, 0.3],
+                'circle-stroke-opacity': [
+                  'case',
+                  ['==', ['get', 'route_id'], activeRouteId],
+                  1,
+                  0.3,
+                ],
+              }}
+            />
+            {selectedCheckpointIndex !== null && (
+              <Layer
+                id="checkpoints-selected-halo"
+                type="circle"
+                filter={[
+                  'all',
+                  ['==', ['get', 'route_id'], activeRouteId],
+                  ['==', ['get', 'checkpoint_index'], selectedCheckpointIndex],
+                ]}
+                paint={{
+                  'circle-color': 'transparent',
+                  'circle-radius': 14,
+                  'circle-stroke-width': 3,
+                  'circle-stroke-color': '#FFFFFF',
+                }}
+              />
+            )}
+          </Source>
+        )}
+
+        {analysis && (
+          <>
+            <Marker longitude={analysis.origin.lng} latitude={analysis.origin.lat} anchor="center">
+              <div
+                aria-label="Origin marker"
+                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-xs font-bold text-white shadow-lg"
+              >
+                A
+              </div>
+            </Marker>
+            <Marker
+              longitude={analysis.destination.lng}
+              latitude={analysis.destination.lat}
+              anchor="center"
+            >
+              <div
+                aria-label="Destination marker"
+                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-sky-600 text-xs font-bold text-white shadow-lg"
+              >
+                B
+              </div>
+            </Marker>
+          </>
+        )}
+      </Map>
+
+      {/* Lightweight single floating hover pill (never 900 DOM elements) */}
+      {hoverPill && (
+        <div
+          style={{ left: hoverPill.x + 12, top: hoverPill.y - 12 }}
+          className="pointer-events-none absolute z-30 rounded-lg border border-slate-300 bg-white/95 px-2.5 py-1.5 text-[11px] shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
+        >
+          <div className="font-mono-num font-bold">
+            Mile {hoverPill.mile.toFixed(1)} · {hoverPill.risk.replace('_', ' ')}
+          </div>
+          <div className="font-mono-num opacity-80">
+            Wind {hoverPill.wind.toFixed(0)} mph · Rain {hoverPill.rain.toFixed(2)} · Snow{' '}
+            {hoverPill.snow.toFixed(2)}
+          </div>
+        </div>
+      )}
+
+      {/* Map UI HUD Overlay */}
+      <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 pb-34 sm:p-4 sm:pb-34 lg:pb-4">
+        <div className="flex items-start justify-end">
+          <LayerSwitcher />
+        </div>
+
+        <div className="flex flex-col items-center gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="hidden sm:block">
+            <MapLegend />
+          </div>
+          <div className="flex flex-col items-center gap-2 sm:flex-1 sm:px-4">
+            <HeatmapScrubberBar engineRef={engineRef} mapRef={nativeMapRef} />
+          </div>
+          <CheckpointInspector />
+        </div>
+      </div>
+
+      {webglLost && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-slate-950/85 text-white">
+          <p className="text-sm font-semibold">Graphics context paused</p>
+          <button
+            type="button"
+            onClick={() => {
+              setWebglLost(false);
+              setMapVersion((v) => v + 1);
+            }}
+            className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white"
+          >
+            Reload Map
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

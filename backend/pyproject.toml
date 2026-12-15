@@ -1,0 +1,90 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "spotter-truck-routing-backend"
+version = "1.0.0"
+description = "Weather-aware truck routing backend using Django 5, Django Ninja, and a pure Python risk engine."
+requires-python = ">=3.12"
+dependencies = [
+    "Django>=5.2,<6.1",
+    "django-ninja>=1.8.0,<2.0",
+    "django-cors-headers>=4.7.0",
+    "httpx[http2]>=0.28.1",
+    "numpy>=2.2.0",
+    "pydantic>=2.10.0",
+    "redis>=5.2.0",
+    "cachetools>=5.5.0",
+    "timezonefinder>=6.5.9",
+    "uvicorn[standard]>=0.34.0",
+    "tzdata>=2025.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.25.0",
+    "pytest-cov>=6.0.0",
+    "respx>=0.22.0",
+    "ruff>=0.9.0",
+    "mypy>=1.14.0",
+    "django-stubs>=5.1.0",
+    "types-cachetools>=5.5.0",
+    "import-linter>=2.1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["domain", "providers", "api", "config"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["domain", "providers", "api", "config", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "N", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+"config/settings/*.py" = ["S105"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy", "mypy_django_plugin.main"]
+mypy_path = "."
+disallow_untyped_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings.dev"
+
+[[tool.mypy.overrides]]
+module = ["timezonefinder", "timezonefinder.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.importlinter]
+root_packages = ["domain", "providers", "api", "config"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain layer must have zero Django, HTTP, or adapter imports"
+type = "forbidden"
+source_modules = ["domain"]
+forbidden_modules = ["django", "ninja", "httpx", "redis", "providers", "api", "config"]
+
+[[tool.importlinter.contracts]]
+name = "API routes must delegate through services rather than raw httpx or providers directly"
+type = "forbidden"
+source_modules = ["api.routes"]
+forbidden_modules = ["httpx", "providers"]
+allow_indirect_imports = true

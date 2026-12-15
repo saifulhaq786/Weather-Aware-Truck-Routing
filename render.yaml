@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: spotter-truck-routing-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /api/v1/health/
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: ENABLE_API_DOCS
+        value: "true"
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GEOAPIFY_API_KEY
+        sync: false
+      - key: TOMTOM_API_KEY
+        sync: false
+      - key: HERE_API_KEY
+        sync: false
+      - key: OPEN_METEO_BASE_URL
+        value: https://api.open-meteo.com/v1/forecast
+      - key: OPEN_METEO_API_KEY
+        sync: false
+      - key: NWS_USER_AGENT
+        value: "(spotter-weather-routing, ops@spotter.local)"

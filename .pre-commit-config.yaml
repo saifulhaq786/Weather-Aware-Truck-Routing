@@ -1,0 +1,23 @@
+repos:
+  - repo: local
+    hooks:
+      - id: backend-ruff
+        name: Backend Ruff Lint
+        entry: backend/.venv/bin/ruff check backend/
+        language: system
+        pass_filenames: false
+      - id: backend-mypy
+        name: Backend Mypy Strict
+        entry: bash -c 'cd backend && .venv/bin/mypy domain providers api config'
+        language: system
+        pass_filenames: false
+      - id: backend-import-linter
+        name: Backend Import Linter
+        entry: bash -c 'cd backend && .venv/bin/lint-imports'
+        language: system
+        pass_filenames: false
+      - id: frontend-typecheck
+        name: Frontend TypeScript Check
+        entry: bash -c 'cd frontend && npx tsc --noEmit'
+        language: system
+        pass_filenames: false

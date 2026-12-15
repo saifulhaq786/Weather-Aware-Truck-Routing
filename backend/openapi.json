@@ -1,0 +1,1137 @@
+{
+  "components": {
+    "schemas": {
+      "CacheHitsSchema": {
+        "properties": {
+          "route": {
+            "title": "Route",
+            "type": "boolean"
+          },
+          "weather_nodes": {
+            "title": "Weather Nodes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "route",
+          "weather_nodes"
+        ],
+        "title": "CacheHitsSchema",
+        "type": "object"
+      },
+      "CheckpointSchema": {
+        "properties": {
+          "base_risk": {
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "SEVERE",
+              "NO_TRAVEL"
+            ],
+            "title": "Base Risk",
+            "type": "string"
+          },
+          "checkpoint_index": {
+            "title": "Checkpoint Index",
+            "type": "integer"
+          },
+          "dominant_hazard": {
+            "enum": [
+              "WIND",
+              "RAIN",
+              "SNOW",
+              "NONE"
+            ],
+            "title": "Dominant Hazard",
+            "type": "string"
+          },
+          "eta_local": {
+            "title": "Eta Local",
+            "type": "string"
+          },
+          "eta_offset_hours": {
+            "title": "Eta Offset Hours",
+            "type": "number"
+          },
+          "eta_utc": {
+            "format": "date-time",
+            "title": "Eta Utc",
+            "type": "string"
+          },
+          "final_risk": {
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "SEVERE",
+              "NO_TRAVEL"
+            ],
+            "title": "Final Risk",
+            "type": "string"
+          },
+          "gust_advisory": {
+            "title": "Gust Advisory",
+            "type": "boolean"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lng": {
+            "title": "Lng",
+            "type": "number"
+          },
+          "load_escalated": {
+            "title": "Load Escalated",
+            "type": "boolean"
+          },
+          "mile_marker": {
+            "title": "Mile Marker",
+            "type": "number"
+          },
+          "rain_in_hr": {
+            "title": "Rain In Hr",
+            "type": "number"
+          },
+          "segment_miles_weight": {
+            "title": "Segment Miles Weight",
+            "type": "number"
+          },
+          "snow_in_hr": {
+            "title": "Snow In Hr",
+            "type": "number"
+          },
+          "timezone_abbr": {
+            "title": "Timezone Abbr",
+            "type": "string"
+          },
+          "timezone_iana": {
+            "title": "Timezone Iana",
+            "type": "string"
+          },
+          "triggered_rules": {
+            "items": {
+              "$ref": "#/components/schemas/TriggeredRuleSchema"
+            },
+            "title": "Triggered Rules",
+            "type": "array"
+          },
+          "weather_status": {
+            "enum": [
+              "ok",
+              "beyond_horizon",
+              "unavailable"
+            ],
+            "title": "Weather Status",
+            "type": "string"
+          },
+          "wind_gust_mph": {
+            "title": "Wind Gust Mph",
+            "type": "number"
+          },
+          "wind_mph": {
+            "title": "Wind Mph",
+            "type": "number"
+          }
+        },
+        "required": [
+          "checkpoint_index",
+          "mile_marker",
+          "segment_miles_weight",
+          "lat",
+          "lng",
+          "eta_utc",
+          "eta_local",
+          "eta_offset_hours",
+          "timezone_iana",
+          "timezone_abbr",
+          "wind_mph",
+          "wind_gust_mph",
+          "rain_in_hr",
+          "snow_in_hr",
+          "weather_status",
+          "gust_advisory",
+          "base_risk",
+          "final_risk",
+          "load_escalated",
+          "dominant_hazard",
+          "triggered_rules"
+        ],
+        "title": "CheckpointSchema",
+        "type": "object"
+      },
+      "DepartureAdvisorySchema": {
+        "properties": {
+          "delay_hours": {
+            "title": "Delay Hours",
+            "type": "integer"
+          },
+          "expected_no_travel_miles": {
+            "title": "Expected No Travel Miles",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "suggested_departure_local": {
+            "title": "Suggested Departure Local",
+            "type": "string"
+          },
+          "suggested_departure_utc": {
+            "format": "date-time",
+            "title": "Suggested Departure Utc",
+            "type": "string"
+          },
+          "suggested_route_id": {
+            "title": "Suggested Route Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delay_hours",
+          "suggested_departure_utc",
+          "suggested_departure_local",
+          "suggested_route_id",
+          "expected_no_travel_miles",
+          "reason"
+        ],
+        "title": "DepartureAdvisorySchema",
+        "type": "object"
+      },
+      "EndpointLocationSchema": {
+        "properties": {
+          "label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "lat": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat",
+            "type": "number"
+          },
+          "lng": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lng",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "lat",
+          "lng"
+        ],
+        "title": "EndpointLocationSchema",
+        "type": "object"
+      },
+      "GeoJsonLineStringSchema": {
+        "properties": {
+          "coordinates": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "const": "LineString",
+            "default": "LineString",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "coordinates"
+        ],
+        "title": "GeoJsonLineStringSchema",
+        "type": "object"
+      },
+      "GeocodeSuggestResponseSchema": {
+        "properties": {
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/GeocodeSuggestionSchema"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "query",
+          "provider",
+          "suggestions"
+        ],
+        "title": "GeocodeSuggestResponseSchema",
+        "type": "object"
+      },
+      "GeocodeSuggestionSchema": {
+        "properties": {
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lng": {
+            "title": "Lng",
+            "type": "number"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "state_code": {
+            "title": "State Code",
+            "type": "string"
+          },
+          "timezone_iana": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone Iana"
+          }
+        },
+        "required": [
+          "label",
+          "city",
+          "state",
+          "state_code",
+          "lat",
+          "lng"
+        ],
+        "title": "GeocodeSuggestionSchema",
+        "type": "object"
+      },
+      "HealthProvidersSchema": {
+        "properties": {
+          "geocoder": {
+            "title": "Geocoder",
+            "type": "string"
+          },
+          "routing": {
+            "title": "Routing",
+            "type": "string"
+          },
+          "weather": {
+            "title": "Weather",
+            "type": "string"
+          }
+        },
+        "required": [
+          "geocoder",
+          "routing",
+          "weather"
+        ],
+        "title": "HealthProvidersSchema",
+        "type": "object"
+      },
+      "HealthResponseSchema": {
+        "properties": {
+          "providers": {
+            "$ref": "#/components/schemas/HealthProvidersSchema"
+          },
+          "redis": {
+            "enum": [
+              "ok",
+              "fallback_locmem"
+            ],
+            "title": "Redis",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "redis",
+          "providers",
+          "version"
+        ],
+        "title": "HealthResponseSchema",
+        "type": "object"
+      },
+      "HeatmapGridSchema": {
+        "properties": {
+          "active_cell_count": {
+            "title": "Active Cell Count",
+            "type": "integer"
+          },
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "buffer_miles": {
+            "title": "Buffer Miles",
+            "type": "number"
+          },
+          "cell_size_miles": {
+            "title": "Cell Size Miles",
+            "type": "number"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "merc_y_north": {
+            "title": "Merc Y North",
+            "type": "number"
+          },
+          "merc_y_south": {
+            "title": "Merc Y South",
+            "type": "number"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "bbox",
+          "merc_y_north",
+          "merc_y_south",
+          "cell_size_miles",
+          "buffer_miles",
+          "active_cell_count"
+        ],
+        "title": "HeatmapGridSchema",
+        "type": "object"
+      },
+      "HeatmapPayloadSchema": {
+        "properties": {
+          "base_utc": {
+            "format": "date-time",
+            "title": "Base Utc",
+            "type": "string"
+          },
+          "cell_indices_b64": {
+            "title": "Cell Indices B64",
+            "type": "string"
+          },
+          "feather_alpha_b64": {
+            "title": "Feather Alpha B64",
+            "type": "string"
+          },
+          "frames_rain_b64": {
+            "title": "Frames Rain B64",
+            "type": "string"
+          },
+          "frames_risk_b64": {
+            "title": "Frames Risk B64",
+            "type": "string"
+          },
+          "frames_snow_b64": {
+            "title": "Frames Snow B64",
+            "type": "string"
+          },
+          "frames_wind_b64": {
+            "title": "Frames Wind B64",
+            "type": "string"
+          },
+          "grid": {
+            "$ref": "#/components/schemas/HeatmapGridSchema"
+          },
+          "hour_count": {
+            "title": "Hour Count",
+            "type": "integer"
+          },
+          "quantization": {
+            "$ref": "#/components/schemas/HeatmapQuantizationSchema"
+          }
+        },
+        "required": [
+          "base_utc",
+          "hour_count",
+          "grid",
+          "quantization",
+          "cell_indices_b64",
+          "feather_alpha_b64",
+          "frames_risk_b64",
+          "frames_wind_b64",
+          "frames_rain_b64",
+          "frames_snow_b64"
+        ],
+        "title": "HeatmapPayloadSchema",
+        "type": "object"
+      },
+      "HeatmapQuantizationSchema": {
+        "properties": {
+          "band_labels": {
+            "items": {
+              "enum": [
+                "LOW",
+                "MODERATE",
+                "HIGH",
+                "SEVERE",
+                "NO_TRAVEL"
+              ],
+              "type": "string"
+            },
+            "title": "Band Labels",
+            "type": "array"
+          },
+          "bands": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "rain_max_in_hr": {
+            "default": 2.0,
+            "title": "Rain Max In Hr",
+            "type": "number"
+          },
+          "rain_stops_in_hr": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Rain Stops In Hr",
+            "type": "array"
+          },
+          "scheme": {
+            "const": "piecewise_risk_bands_v1",
+            "default": "piecewise_risk_bands_v1",
+            "title": "Scheme",
+            "type": "string"
+          },
+          "snow_max_in_hr": {
+            "default": 5.0,
+            "title": "Snow Max In Hr",
+            "type": "number"
+          },
+          "snow_stops_in_hr": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Snow Stops In Hr",
+            "type": "array"
+          },
+          "stops": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Stops",
+            "type": "array"
+          },
+          "wind_max_mph": {
+            "default": 75.0,
+            "title": "Wind Max Mph",
+            "type": "number"
+          },
+          "wind_stops_mph": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Wind Stops Mph",
+            "type": "array"
+          }
+        },
+        "title": "HeatmapQuantizationSchema",
+        "type": "object"
+      },
+      "RiskBreakdownSchema": {
+        "properties": {
+          "high_miles": {
+            "title": "High Miles",
+            "type": "number"
+          },
+          "low_miles": {
+            "title": "Low Miles",
+            "type": "number"
+          },
+          "moderate_miles": {
+            "title": "Moderate Miles",
+            "type": "number"
+          },
+          "no_travel_miles": {
+            "title": "No Travel Miles",
+            "type": "number"
+          },
+          "severe_miles": {
+            "title": "Severe Miles",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low_miles",
+          "moderate_miles",
+          "high_miles",
+          "severe_miles",
+          "no_travel_miles"
+        ],
+        "title": "RiskBreakdownSchema",
+        "type": "object"
+      },
+      "RouteOptionSchema": {
+        "properties": {
+          "avg_risk_score": {
+            "title": "Avg Risk Score",
+            "type": "number"
+          },
+          "checkpoints": {
+            "items": {
+              "$ref": "#/components/schemas/CheckpointSchema"
+            },
+            "title": "Checkpoints",
+            "type": "array"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "eta_arrival_local": {
+            "title": "Eta Arrival Local",
+            "type": "string"
+          },
+          "eta_arrival_utc": {
+            "format": "date-time",
+            "title": "Eta Arrival Utc",
+            "type": "string"
+          },
+          "eta_tier_used": {
+            "title": "Eta Tier Used",
+            "type": "string"
+          },
+          "geometry_geojson": {
+            "$ref": "#/components/schemas/GeoJsonLineStringSchema"
+          },
+          "has_no_travel": {
+            "title": "Has No Travel",
+            "type": "boolean"
+          },
+          "has_uncertain_forecast": {
+            "title": "Has Uncertain Forecast",
+            "type": "boolean"
+          },
+          "is_recommended": {
+            "title": "Is Recommended",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "load_escalated_count": {
+            "title": "Load Escalated Count",
+            "type": "integer"
+          },
+          "load_escalated_miles": {
+            "title": "Load Escalated Miles",
+            "type": "number"
+          },
+          "max_risk_level": {
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "SEVERE",
+              "NO_TRAVEL"
+            ],
+            "title": "Max Risk Level",
+            "type": "string"
+          },
+          "recommendation_rank": {
+            "title": "Recommendation Rank",
+            "type": "integer"
+          },
+          "recommendation_reason": {
+            "title": "Recommendation Reason",
+            "type": "string"
+          },
+          "risk_breakdown": {
+            "$ref": "#/components/schemas/RiskBreakdownSchema"
+          },
+          "route_id": {
+            "title": "Route Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "api_primary",
+              "api_alternative",
+              "detour_left",
+              "detour_right",
+              "detour_extended"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "total_distance_miles": {
+            "title": "Total Distance Miles",
+            "type": "number"
+          }
+        },
+        "required": [
+          "route_id",
+          "label",
+          "source",
+          "is_recommended",
+          "recommendation_rank",
+          "recommendation_reason",
+          "eta_tier_used",
+          "total_distance_miles",
+          "duration_seconds",
+          "eta_arrival_utc",
+          "eta_arrival_local",
+          "avg_risk_score",
+          "max_risk_level",
+          "has_no_travel",
+          "load_escalated_count",
+          "load_escalated_miles",
+          "has_uncertain_forecast",
+          "risk_breakdown",
+          "geometry_geojson",
+          "checkpoints"
+        ],
+        "title": "RouteOptionSchema",
+        "type": "object"
+      },
+      "TriggeredRuleSchema": {
+        "properties": {
+          "category": {
+            "enum": [
+              "wind",
+              "rain",
+              "snow",
+              "load",
+              "advisory"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "from_risk": {
+            "anyOf": [
+              {
+                "enum": [
+                  "LOW",
+                  "MODERATE",
+                  "HIGH",
+                  "SEVERE",
+                  "NO_TRAVEL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Risk"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_risk": {
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "SEVERE",
+              "NO_TRAVEL"
+            ],
+            "title": "To Risk",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "category",
+          "to_risk",
+          "reason"
+        ],
+        "title": "TriggeredRuleSchema",
+        "type": "object"
+      },
+      "TripAnalyzeRequestSchema": {
+        "properties": {
+          "departure_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO-8601 timestamp (UTC or naive origin local time), or null/'now'.",
+            "title": "Departure Utc"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/EndpointLocationSchema"
+          },
+          "heatmap_height": {
+            "default": 128,
+            "maximum": 192,
+            "minimum": 64,
+            "title": "Heatmap Height",
+            "type": "integer"
+          },
+          "heatmap_width": {
+            "default": 192,
+            "maximum": 256,
+            "minimum": 64,
+            "title": "Heatmap Width",
+            "type": "integer"
+          },
+          "interval_miles": {
+            "default": 25,
+            "enum": [
+              10,
+              25,
+              50
+            ],
+            "title": "Interval Miles",
+            "type": "integer"
+          },
+          "load_weight_lbs": {
+            "maximum": 120000.0,
+            "minimum": 0.0,
+            "title": "Load Weight Lbs",
+            "type": "number"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/EndpointLocationSchema"
+          }
+        },
+        "required": [
+          "origin",
+          "destination",
+          "load_weight_lbs"
+        ],
+        "title": "TripAnalyzeRequestSchema",
+        "type": "object"
+      },
+      "TripAnalyzeResponseSchema": {
+        "properties": {
+          "all_routes_impassable": {
+            "title": "All Routes Impassable",
+            "type": "boolean"
+          },
+          "departure_advisory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DepartureAdvisorySchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "departure_local": {
+            "title": "Departure Local",
+            "type": "string"
+          },
+          "departure_timezone": {
+            "title": "Departure Timezone",
+            "type": "string"
+          },
+          "departure_utc": {
+            "format": "date-time",
+            "title": "Departure Utc",
+            "type": "string"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/EndpointLocationSchema"
+          },
+          "heatmap": {
+            "$ref": "#/components/schemas/HeatmapPayloadSchema"
+          },
+          "interval_miles": {
+            "enum": [
+              10,
+              25,
+              50
+            ],
+            "title": "Interval Miles",
+            "type": "integer"
+          },
+          "load_weight_lbs": {
+            "title": "Load Weight Lbs",
+            "type": "number"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/TripMetaSchema"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/EndpointLocationSchema"
+          },
+          "recommendation_rationale": {
+            "title": "Recommendation Rationale",
+            "type": "string"
+          },
+          "recommended_route_id": {
+            "title": "Recommended Route Id",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/RouteOptionSchema"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "winning_criterion": {
+            "enum": [
+              "safety_no_travel",
+              "fewest_severe_miles",
+              "fewest_high_miles",
+              "lowest_avg_risk",
+              "shortest_travel_time",
+              "only_route"
+            ],
+            "title": "Winning Criterion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "meta",
+          "origin",
+          "destination",
+          "departure_utc",
+          "departure_local",
+          "departure_timezone",
+          "interval_miles",
+          "load_weight_lbs",
+          "recommended_route_id",
+          "all_routes_impassable",
+          "winning_criterion",
+          "recommendation_rationale",
+          "warnings",
+          "routes",
+          "heatmap"
+        ],
+        "title": "TripAnalyzeResponseSchema",
+        "type": "object"
+      },
+      "TripMetaSchema": {
+        "properties": {
+          "cache_hits": {
+            "$ref": "#/components/schemas/CacheHitsSchema"
+          },
+          "compute_ms": {
+            "title": "Compute Ms",
+            "type": "integer"
+          },
+          "forecast_truncated": {
+            "title": "Forecast Truncated",
+            "type": "boolean"
+          },
+          "routing_provider": {
+            "title": "Routing Provider",
+            "type": "string"
+          },
+          "weather_grid_deg": {
+            "title": "Weather Grid Deg",
+            "type": "number"
+          },
+          "weather_nodes_fetched": {
+            "title": "Weather Nodes Fetched",
+            "type": "integer"
+          },
+          "weather_source": {
+            "title": "Weather Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "routing_provider",
+          "weather_source",
+          "weather_grid_deg",
+          "weather_nodes_fetched",
+          "cache_hits",
+          "compute_ms",
+          "forecast_truncated"
+        ],
+        "title": "TripMetaSchema",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "",
+    "title": "Spotter Weather-Aware Truck Routing API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/geocode/suggest/": {
+      "get": {
+        "description": "Return US place suggestions with coordinates and IANA timezones.",
+        "operationId": "api_routes_geocode_geocode_suggest",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 120,
+              "minLength": 2,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 8,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeocodeSuggestResponseSchema"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Geocode Suggest",
+        "tags": [
+          "geocoding"
+        ]
+      }
+    },
+    "/api/v1/health/": {
+      "get": {
+        "description": "Liveness and dependency probe for PaaS monitors and frontend warm-up.",
+        "operationId": "api_routes_health_health_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseSchema"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Health Check",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/v1/trips/analyze/": {
+      "post": {
+        "description": "Analyze 3 routes, checkpoint weather risks, route recommendation, and 0-48h heatmap.",
+        "operationId": "api_routes_trips_trips_analyze",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripAnalyzeRequestSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripAnalyzeResponseSchema"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Trips Analyze",
+        "tags": [
+          "trips"
+        ]
+      }
+    }
+  },
+  "servers": []
+}

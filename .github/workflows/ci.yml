@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: uv pip install --system -e ".[dev]"
+      - name: Ruff lint & format check
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Mypy strict type check
+        run: mypy domain providers api config
+      - name: Import-linter architecture boundaries
+        run: lint-imports
+      - name: Pytest suite
+        run: pytest --cov=domain --cov-report=term-missing
+      - name: Export OpenAPI contract
+        run: python manage.py export_openapi --output /tmp/openapi.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi-spec
+          path: /tmp/openapi.json
+
+  frontend:
+    needs: backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: openapi-spec
+          path: /tmp
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Verify OpenAPI TypeScript contract
+        run: |
+          npx openapi-typescript /tmp/openapi.json -o src/api/schema.d.ts
+          git diff --exit-code src/api/schema.d.ts
+      - name: TypeScript & ESLint & Prettier checks
+        run: |
+          npx tsc --noEmit
+          npm run lint
+          npm run format:check
+      - name: Vitest unit suite
+        run: npm run test:unit
+      - name: Build & verify bundle size budgets
+        run: |
+          npm run build
+          python3 -c "import glob, gzip; files=glob.glob('dist/assets/*.js'); total=sum(len(gzip.compress(open(p,'rb').read())) for p in files); print(f'Total gzipped JS: {total/1024:.1f} KB'); assert total <= 460800"
+      - name: Install Playwright Chromium & run E2E
+        run: |
+          npx playwright install chromium
+          npm run test:e2e
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

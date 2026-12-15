@@ -1,0 +1,132 @@
+"""Exhaustive boundary & load-rule unit tests (GT-01 and GT-02)."""
+
+from __future__ import annotations
+
+import pytest
+from domain.models import DomainValidationError, RiskLevel
+from domain.risk_engine import (
+    classify_rain,
+    classify_snow,
+    classify_wind,
+    evaluate_checkpoint_risk,
+)
+
+
+@pytest.mark.parametrize(
+    ("wind_mph", "expected"),
+    [
+        (-2.0, RiskLevel.LOW),
+        (0.0, RiskLevel.LOW),
+        (24.9999, RiskLevel.LOW),
+        (25.0, RiskLevel.MODERATE),
+        (34.9999, RiskLevel.MODERATE),
+        (35.0, RiskLevel.HIGH),
+        (44.9999, RiskLevel.HIGH),
+        (45.0, RiskLevel.SEVERE),
+        (54.9999, RiskLevel.SEVERE),
+        (55.0, RiskLevel.NO_TRAVEL),
+        (82.0, RiskLevel.NO_TRAVEL),
+    ],
+)
+def test_gt01_wind_threshold_boundaries(wind_mph: float, expected: RiskLevel) -> None:
+    assert classify_wind(wind_mph) == expected
+
+
+@pytest.mark.parametrize(
+    ("rain_in_hr", "expected"),
+    [
+        (-0.5, RiskLevel.LOW),
+        (0.0, RiskLevel.LOW),
+        (0.0999, RiskLevel.LOW),
+        (0.10, RiskLevel.MODERATE),
+        (0.2499, RiskLevel.MODERATE),
+        (0.25, RiskLevel.HIGH),
+        (0.4999, RiskLevel.HIGH),
+        (0.50, RiskLevel.SEVERE),
+        (1.00, RiskLevel.SEVERE),
+        (1.0001, RiskLevel.NO_TRAVEL),
+    ],
+)
+def test_gt01_rain_threshold_boundaries(rain_in_hr: float, expected: RiskLevel) -> None:
+    assert classify_rain(rain_in_hr) == expected
+
+
+@pytest.mark.parametrize(
+    ("snow_in_hr", "expected"),
+    [
+        (-0.1, RiskLevel.LOW),
+        (0.0, RiskLevel.LOW),
+        (0.4999, RiskLevel.LOW),
+        (0.50, RiskLevel.MODERATE),
+        (0.9999, RiskLevel.MODERATE),
+        (1.00, RiskLevel.HIGH),
+        (1.9999, RiskLevel.HIGH),
+        (2.00, RiskLevel.SEVERE),
+        (3.00, RiskLevel.SEVERE),
+        (3.0001, RiskLevel.NO_TRAVEL),
+    ],
+)
+def test_gt01_snow_threshold_boundaries(snow_in_hr: float, expected: RiskLevel) -> None:
+    assert classify_snow(snow_in_hr) == expected
+
+
+def test_gt02_load_rules_strict_inequalities_and_monotonicity() -> None:
+    # Case A: 45 mph + 30,000 lb -> stays Severe (strict > 30,000)
+    _, _, _, base_a, final_a, esc_a, dom_a, rules_a, _ = evaluate_checkpoint_risk(
+        wind_mph=45.0, rain_in_hr=0.0, snow_in_hr=0.0, load_weight_lbs=30_000.0
+    )
+    assert base_a == RiskLevel.SEVERE
+    assert final_a == RiskLevel.SEVERE
+    assert esc_a is False
+    assert dom_a == "WIND"
+    assert all(r.code != "LOAD_WIND_45_54_OVER_30K" for r in rules_a)
+
+    # Case B: 45 mph + 30,001 lb -> No Travel
+    _, _, _, base_b, final_b, esc_b, _, rules_b, _ = evaluate_checkpoint_risk(
+        wind_mph=45.0, rain_in_hr=0.0, snow_in_hr=0.0, load_weight_lbs=30_001.0
+    )
+    assert base_b == RiskLevel.SEVERE
+    assert final_b == RiskLevel.NO_TRAVEL
+    assert esc_b is True
+    assert any(r.code == "LOAD_WIND_45_54_OVER_30K" for r in rules_b)
+
+    # Case C: 35 mph + 40,000 lb -> stays High (strict > 40,000)
+    _, _, _, base_c, final_c, esc_c, _, _, _ = evaluate_checkpoint_risk(
+        wind_mph=35.0, rain_in_hr=0.0, snow_in_hr=0.0, load_weight_lbs=40_000.0
+    )
+    assert base_c == RiskLevel.HIGH
+    assert final_c == RiskLevel.HIGH
+    assert esc_c is False
+
+    # Case D: 35 mph + 40,001 lb -> Severe
+    _, _, _, base_d, final_d, esc_d, _, rules_d, _ = evaluate_checkpoint_risk(
+        wind_mph=35.0, rain_in_hr=0.0, snow_in_hr=0.0, load_weight_lbs=40_001.0
+    )
+    assert base_d == RiskLevel.HIGH
+    assert final_d == RiskLevel.SEVERE
+    assert esc_d is True
+    assert any(r.code == "LOAD_WIND_35_44_OVER_40K" for r in rules_d)
+
+    # Case E: >= 55 mph -> No Travel for any load (even 0 lb)
+    _, _, _, base_e, final_e, esc_e, _, rules_e, _ = evaluate_checkpoint_risk(
+        wind_mph=55.0, rain_in_hr=0.0, snow_in_hr=0.0, load_weight_lbs=0.0
+    )
+    assert base_e == RiskLevel.NO_TRAVEL
+    assert final_e == RiskLevel.NO_TRAVEL
+    assert esc_e is False
+    assert any(r.code == "WIND_55_PLUS_NO_TRAVEL" for r in rules_e)
+
+    # Case F: Monotonic non-downgrade when Rain is already No Travel
+    _, _, _, base_f, final_f, esc_f, dom_f, _, _ = evaluate_checkpoint_risk(
+        wind_mph=38.0, rain_in_hr=1.20, snow_in_hr=0.0, load_weight_lbs=45_000.0
+    )
+    assert base_f == RiskLevel.NO_TRAVEL
+    assert final_f == RiskLevel.NO_TRAVEL
+    assert esc_f is False
+    assert dom_f == "RAIN"
+
+
+def test_invalid_load_weight_rejected() -> None:
+    with pytest.raises(DomainValidationError) as exc_info:
+        evaluate_checkpoint_risk(10.0, 0.0, 0.0, load_weight_lbs=-10.0)
+    assert exc_info.value.code == "INVALID_LOAD_WEIGHT"
