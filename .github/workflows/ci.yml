@@ -58,6 +58,7 @@ jobs:
       - name: Verify OpenAPI TypeScript contract
         run: |
           npx openapi-typescript /tmp/openapi.json -o src/api/schema.d.ts
+          npx prettier --write src/api/schema.d.ts
           git diff --exit-code src/api/schema.d.ts
       - name: TypeScript & ESLint & Prettier checks
         run: |

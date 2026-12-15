@@ -11,7 +11,7 @@ COPY pyproject.toml uv.lock* ./
 RUN if [ -f uv.lock ]; then \
       uv sync --frozen --no-dev --no-install-project; \
     else \
-      uv pip install --system --no-cache .; \
+      uv venv /app/.venv && uv pip install --python /app/.venv/bin/python --no-cache -r pyproject.toml; \
     fi
 
 FROM python:3.12-slim AS runtime
@@ -22,8 +22,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
-COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
-COPY --from=builder /usr/local/bin /usr/local/bin
 COPY . .
 
 EXPOSE 8000
