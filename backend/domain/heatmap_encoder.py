@@ -158,6 +158,8 @@ def build_corridor_lattice(
     cell_lng = np.repeat(grid_lngs[None, :], height, axis=0)  # (H, W)
 
     # Compute exact distance (miles) to nearest segment across all routes (<= 160 resampled pts each).
+    px_mi = cell_lng * 69.0 * cos_mid
+    py_mi = cell_lat * 69.0
     min_d2 = np.full((height, width), np.inf, dtype=np.float64)
     for coords in route_coords_list:
         simplified = resample_route_points(coords, min(160, max(16, len(coords))))
@@ -169,8 +171,6 @@ def build_corridor_lattice(
             ay_mi = a_lat * 69.0
             bx_mi = b_lng * 69.0 * cos_mid
             by_mi = b_lat * 69.0
-            px_mi = cell_lng * 69.0 * cos_mid
-            py_mi = cell_lat * 69.0
 
             abx = bx_mi - ax_mi
             aby = by_mi - ay_mi
@@ -198,16 +198,15 @@ def build_corridor_lattice(
     active_dists = min_dist_mi[rows, cols]
     inner_core_mi = max(12.0, buffer_miles - 12.0)
 
-    feather = np.empty(len(active_dists), dtype=np.uint8)
-    for i, dist in enumerate(active_dists):
-        if dist <= inner_core_mi:
-            feather[i] = 255
-        elif dist >= buffer_miles:
-            feather[i] = 0
-        else:
-            ratio = (float(dist) - inner_core_mi) / (buffer_miles - inner_core_mi)
-            taper = 0.5 * (1.0 + math.cos(math.pi * ratio))
-            feather[i] = round(255.0 * taper)
+    ratio = np.clip(
+        (active_dists - inner_core_mi) / max(1e-9, buffer_miles - inner_core_mi), 0.0, 1.0
+    )
+    taper = 0.5 * (1.0 + np.cos(math.pi * ratio))
+    feather = np.where(
+        active_dists <= inner_core_mi,
+        255,
+        np.where(active_dists >= buffer_miles, 0, np.rint(255.0 * taper)),
+    ).astype(np.uint8)
 
     active_coords = [
         (float(cell_lat[r, c]), float(cell_lng[r, c])) for r, c in zip(rows, cols, strict=True)
@@ -223,6 +222,73 @@ def build_corridor_lattice(
         active_cell_count=len(active_coords),
     )
     return meta, cell_indices, feather, active_coords
+
+
+def _vectorize_piecewise(
+    values: np.ndarray,
+    tiers: tuple[tuple[np.ndarray, float, float, int, int], ...],
+) -> np.ndarray:
+    """Vectorized equivalent of piecewise linear quantization over disjoint boolean masks."""
+    out = np.zeros(values.shape, dtype=np.uint8)
+    for mask, v_min, v_max, q_min, q_max in tiers:
+        if not mask.any():
+            continue
+        t = np.clip((values[mask] - v_min) / (v_max - v_min), 0.0, 1.0)
+        q = np.clip(np.rint(q_min + t * (q_max - q_min)), q_min, q_max)
+        out[mask] = q.astype(np.uint8)
+    return out
+
+
+def _quantize_wind_vec(arr: np.ndarray, load_weight_lbs: float | None) -> np.ndarray:
+    w = np.round(np.maximum(0.0, arr), 6)
+    q45_lo, q45_hi = (
+        (204, 255) if (load_weight_lbs is not None and load_weight_lbs > 30_000.0) else (153, 203)
+    )
+    q35_lo, q35_hi = (
+        (153, 203) if (load_weight_lbs is not None and load_weight_lbs > 40_000.0) else (102, 152)
+    )
+    return _vectorize_piecewise(
+        w,
+        (
+            (w >= 55.0, 55.0, 75.0, 204, 255),
+            ((w >= 45.0) & (w < 55.0), 45.0, 55.0, q45_lo, q45_hi),
+            ((w >= 35.0) & (w < 45.0), 35.0, 45.0, q35_lo, q35_hi),
+            ((w >= 25.0) & (w < 35.0), 25.0, 35.0, 51, 101),
+            (w < 25.0, 0.0, 25.0, 0, 50),
+        ),
+    )
+
+
+def _quantize_precip_vec(
+    arr: np.ndarray,
+    stops: tuple[tuple[float, float, int, int, bool], ...],
+) -> np.ndarray:
+    v = np.round(np.maximum(0.0, arr), 6)
+    tiers: list[tuple[np.ndarray, float, float, int, int]] = []
+    # Build mutually exclusive band masks ordered top-down from highest threshold.
+    remaining = np.ones(v.shape, dtype=bool)
+    for v_min, v_max, q_min, q_max, strict_gt in stops:
+        cond = (v > v_min) if strict_gt else (v >= v_min)
+        mask = remaining & cond
+        remaining = remaining & ~mask
+        tiers.append((mask, v_min, v_max, q_min, q_max))
+    return _vectorize_piecewise(v, tuple(tiers))
+
+
+_RAIN_STOPS = (
+    (1.00, 2.00, 204, 255, True),
+    (0.50, 1.00, 153, 203, False),
+    (0.25, 0.50, 102, 152, False),
+    (0.10, 0.25, 51, 101, False),
+    (0.0, 0.10, 0, 50, False),
+)
+_SNOW_STOPS = (
+    (3.0, 5.0, 204, 255, True),
+    (2.0, 3.0, 153, 203, False),
+    (1.0, 2.0, 102, 152, False),
+    (0.5, 1.0, 51, 101, False),
+    (0.0, 0.5, 0, 50, False),
+)
 
 
 def encode_corridor_heatmap(
@@ -247,26 +313,16 @@ def encode_corridor_heatmap(
         active_coords, grid_nodes, grid_series, frame_times
     )  # shape (N, 49)
 
-    n_cells = len(active_coords)
     # Transpose to row-major (hour, cell) order: Uint8[49 * N]
     w_flat = wind_mat.T.reshape(-1)
     r_flat = rain_mat.T.reshape(-1)
     s_flat = snow_mat.T.reshape(-1)
 
-    total_len = hour_count * n_cells
-    q_wind = np.empty(total_len, dtype=np.uint8)
-    q_rain = np.empty(total_len, dtype=np.uint8)
-    q_snow = np.empty(total_len, dtype=np.uint8)
-    q_risk = np.empty(total_len, dtype=np.uint8)
-
-    for idx in range(total_len):
-        wv = float(w_flat[idx])
-        rv = float(r_flat[idx])
-        sv = float(s_flat[idx])
-        q_wind[idx] = quantize_wind_u8(wv, None)
-        q_rain[idx] = quantize_rain_u8(rv)
-        q_snow[idx] = quantize_snow_u8(sv)
-        q_risk[idx] = quantize_combined_risk_u8(wv, rv, sv, load_weight_lbs)
+    q_wind = _quantize_wind_vec(w_flat, None)
+    q_rain = _quantize_precip_vec(r_flat, _RAIN_STOPS)
+    q_snow = _quantize_precip_vec(s_flat, _SNOW_STOPS)
+    q_wind_loaded = _quantize_wind_vec(w_flat, load_weight_lbs)
+    q_risk = np.maximum(np.maximum(q_wind_loaded, q_rain), q_snow)
 
     return HeatmapPayload(
         base_utc=base_utc,

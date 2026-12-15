@@ -9,7 +9,7 @@ export async function analyzeTripRoutes(
     method: 'POST',
     body: JSON.stringify(payload),
     signal,
-    timeoutMs: 25_000,
+    timeoutMs: 60_000,
     retryTransient: true,
   });
 }

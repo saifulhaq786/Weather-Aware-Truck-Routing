@@ -443,11 +443,18 @@ async def _fetch_weather_grid_with_cache(
                     502,
                 ) from exc
 
+    fresh_items: dict[str, Any] = {}
+    stale_items: dict[str, Any] = {}
     for idx, series in zip(miss_indices, fetched_series, strict=True):
         series_by_idx[idx] = series
         serialized = _serialize_weather_series(series)
-        await cache.set_json(fresh_keys[idx], serialized, WEATHER_TTL_SECONDS)
-        await cache.set_json(stale_keys[idx], serialized, WEATHER_STALE_TTL_SECONDS)
+        fresh_items[fresh_keys[idx]] = serialized
+        stale_items[stale_keys[idx]] = serialized
+
+    await asyncio.gather(
+        cache.mset_json(fresh_items, WEATHER_TTL_SECONDS),
+        cache.mset_json(stale_items, WEATHER_STALE_TTL_SECONDS),
+    )
 
     return source_name, [series_by_idx[i] for i in range(len(nodes))], cache_hits
 
@@ -539,7 +546,8 @@ async def analyze_trip(
         extra_warnings=tz_warnings,
     )
 
-    heatmap = encode_corridor_heatmap(
+    heatmap = await asyncio.to_thread(
+        encode_corridor_heatmap,
         [r.coords for r in raw_routes],
         departure_utc=dep_utc,
         load_weight_lbs=load_weight_lbs,

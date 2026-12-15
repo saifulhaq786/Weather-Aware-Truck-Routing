@@ -132,6 +132,28 @@ class ResilientCache:
                 out[key] = val
         return out
 
+    async def mset_json(self, items: dict[str, Any], ttl_seconds: int) -> None:
+        """Bulk-write JSON entries to both local cache and Redis pipeline in one round-trip."""
+        if not items:
+            return
+        serialized_items: dict[str, str] = {}
+        now = time.time()
+        expires_at = now + ttl_seconds
+        for key, value in items.items():
+            raw = json.dumps(value)
+            serialized_items[key] = raw
+            self._local[key] = (expires_at, raw)
+
+        client = self._get_redis()
+        if client is not None:
+            try:
+                pipe = client.pipeline()
+                for key, raw in serialized_items.items():
+                    pipe.set(key, raw, ex=ttl_seconds)
+                await pipe.execute()
+            except (RedisError, OSError, TimeoutError) as exc:
+                self._mark_redis_down(exc)
+
     async def incr_window(self, key: str, window_seconds: int) -> tuple[int, int]:
         """Increment a fixed-bucket counter returning (count, remaining_ttl_seconds)."""
         client = self._get_redis()
