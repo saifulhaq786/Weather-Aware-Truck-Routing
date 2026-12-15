@@ -1,4 +1,10 @@
 services:
+  - type: keyvalue
+    name: spotter-truck-redis
+    plan: free
+    region: oregon
+    ipAllowList: []
+
   - type: web
     name: spotter-truck-routing-api
     runtime: docker
@@ -19,7 +25,10 @@ services:
       - key: CORS_ALLOWED_ORIGINS
         sync: false
       - key: REDIS_URL
-        sync: false
+        fromService:
+          type: keyvalue
+          name: spotter-truck-redis
+          property: connectionString
       - key: GEOAPIFY_API_KEY
         sync: false
       - key: TOMTOM_API_KEY

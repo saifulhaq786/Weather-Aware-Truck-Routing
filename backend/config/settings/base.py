@@ -24,6 +24,9 @@ SECRET_KEY = os.getenv(
 
 DEBUG = _env_bool("DEBUG", False)
 ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
+_render_external_hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if _render_external_hostname and _render_external_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_external_hostname)
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
