@@ -7,8 +7,13 @@ import Map, {
   Source,
 } from '@vis.gl/react-maplibre';
 import type { MapLayerMouseEvent, MapRef } from '@vis.gl/react-maplibre';
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import { type Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+if (typeof window !== 'undefined' && maplibreWorkerUrl) {
+  setWorkerUrl(maplibreWorkerUrl);
+}
 import {
   createHeatmapEngine,
   type HeatmapEngineState,
@@ -243,7 +248,10 @@ export function RouteMap() {
           }
         }}
         onError={() => {
-          if (!styleLoadFailed) setStyleLoadFailed(true);
+          const map = mapWrapperRef.current?.getMap();
+          if (!styleLoadFailed && (!map || !map.isStyleLoaded())) {
+            setStyleLoadFailed(true);
+          }
         }}
         onMouseMove={handleMouseMove}
         onMouseLeave={() => {
