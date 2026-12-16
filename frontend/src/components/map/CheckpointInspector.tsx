@@ -46,7 +46,7 @@ export function CheckpointInspector() {
     <aside
       data-testid="checkpoint-inspector"
       aria-label="Checkpoint telemetry inspector"
-      className="pointer-events-auto w-[min(92vw,23rem)] rounded-2xl border border-slate-300/90 bg-white/95 p-3.5 shadow-2xl backdrop-blur-md dark:border-slate-700/85 dark:bg-slate-900/95"
+      className="glass-surface pointer-events-auto w-[min(92vw,23rem)] rounded-2xl p-3.5 shadow-2xl"
     >
       <div className="flex items-start justify-between gap-2">
         <div>
@@ -120,7 +120,7 @@ export function CheckpointInspector() {
               setIsPlaying(false);
               setSliderHour(jumpHour);
             }}
-            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md bg-sky-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-sky-500"
+            className="aqua-primary-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-white"
           >
             <Clock aria-hidden="true" className="h-3 w-3" />
             Jump +{jumpHour}h

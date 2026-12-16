@@ -15,6 +15,8 @@ export type SamplingInterval = TripAnalyzeRequest['interval_miles'];
 export type HeatmapMetric = 'risk' | 'wind' | 'rain' | 'snow';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
+export type BasemapStyle = 'liberty' | 'positron' | 'satellite' | 'dark';
+export type MapProjectionMode = 'globe' | 'mercator';
 
 export interface PlaceSelection {
   label: string;

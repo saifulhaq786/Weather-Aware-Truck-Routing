@@ -52,7 +52,7 @@ export function TripInputForm({ onSubmitted }: TripInputFormProps) {
         <PlaceAutocomplete
           id="trip-origin"
           label="Origin"
-          placeholder="City, State (e.g. Cheyenne, WY)"
+          placeholder="City, region, or port (e.g. Cheyenne, Munich)"
           value={origin}
           onSelect={setOrigin}
           error={showErrors.origin}
@@ -73,7 +73,7 @@ export function TripInputForm({ onSubmitted }: TripInputFormProps) {
         <PlaceAutocomplete
           id="trip-destination"
           label="Destination"
-          placeholder="City, State (e.g. Salt Lake City, UT)"
+          placeholder="City, region, or port (e.g. Salt Lake City, Milan)"
           value={destination}
           onSelect={setDestination}
           error={showErrors.destination}
@@ -100,7 +100,7 @@ export function TripInputForm({ onSubmitted }: TripInputFormProps) {
         type="submit"
         disabled={isLoading}
         data-testid="analyze-routes-btn"
-        className="mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-60"
+        className="aqua-primary-btn mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <Navigation aria-hidden="true" className="h-4 w-4" />
         {isLoading ? 'Analyzing 3 Corridors & Weather...' : 'Find Safest Route (3 Options)'}

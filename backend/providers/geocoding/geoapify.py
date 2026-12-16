@@ -10,7 +10,7 @@ from providers.http_client import get_http_client, with_transient_retry
 
 
 class GeoapifyGeocodingProvider:
-    """Primary US autocomplete adapter using Geoapify."""
+    """Global geocoding autocomplete adapter using Geoapify."""
 
     name = "geoapify"
 
@@ -34,7 +34,6 @@ class GeoapifyGeocodingProvider:
                 "https://api.geoapify.com/v1/geocode/autocomplete",
                 params={
                     "text": query,
-                    "filter": "countrycode:us",
                     "limit": limit,
                     "format": "json",
                     "apiKey": self._api_key,
@@ -78,10 +77,10 @@ class GeoapifyGeocodingProvider:
             )
             state = str(item.get("state") or "")
             state_code = str(item.get("state_code") or "")
+            country = str(item.get("country") or "")
+            fallback_parts = [p for p in (city, state_code or state, country) if p]
             label = str(
-                item.get("formatted")
-                or item.get("address_line1")
-                or f"{city}, {state_code}".strip(", ")
+                item.get("formatted") or item.get("address_line1") or ", ".join(fallback_parts)
             )
             tz_obj = item.get("timezone")
             tz_name = (

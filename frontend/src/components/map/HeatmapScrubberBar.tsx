@@ -111,7 +111,7 @@ export function HeatmapScrubberBar({ engineRef, mapRef }: HeatmapScrubberBarProp
   return (
     <div
       data-testid="heatmap-scrubber-bar"
-      className="pointer-events-auto flex w-[min(94vw,38rem)] flex-col gap-1.5 rounded-2xl border border-slate-300/90 bg-white/92 px-3.5 py-2.5 shadow-xl backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/92"
+      className="glass-surface pointer-events-auto flex w-[min(94vw,38rem)] flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 shadow-xl"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -122,7 +122,7 @@ export function HeatmapScrubberBar({ engineRef, mapRef }: HeatmapScrubberBarProp
               isPlaying ? 'Pause 48 hour forecast playback' : 'Play 48 hour forecast playback'
             }
             onClick={() => setIsPlaying(!isPlaying)}
-            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg bg-sky-600 px-2.5 text-white transition hover:bg-sky-500 focus-visible:outline-2 focus-visible:outline-sky-400"
+            className="aqua-primary-btn inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-white transition focus-visible:outline-2 focus-visible:outline-cyan-400"
           >
             {isPlaying ? (
               <Pause aria-hidden="true" className="h-4 w-4" />
@@ -141,7 +141,7 @@ export function HeatmapScrubberBar({ engineRef, mapRef }: HeatmapScrubberBarProp
                 onClick={() => setPlaybackSpeed(spd)}
                 className={`font-mono-num min-h-7 rounded-md px-2 text-xs font-semibold ${
                   playbackSpeed === spd
-                    ? 'bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                    ? 'bg-cyan-500/20 text-[#0369a1] dark:text-cyan-300'
                     : 'opacity-70 hover:opacity-100'
                 }`}
               >

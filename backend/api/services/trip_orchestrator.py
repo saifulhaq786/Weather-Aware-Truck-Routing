@@ -30,6 +30,7 @@ from domain.weather_interp import build_adaptive_weather_grid
 from providers.base import GeocodingSuggestion, ProviderError
 from providers.geocoding.geoapify import GeoapifyGeocodingProvider
 from providers.geocoding.open_meteo_geo import OpenMeteoGeocodingProvider
+from providers.geocoding.photon import PhotonGeocodingProvider
 from providers.geocoding.tomtom_search import TomTomSearchProvider
 from providers.resilience import CircuitBreaker, get_cache, get_singleflight
 from providers.routing.here import HereRoutingProvider
@@ -169,10 +170,10 @@ async def get_health_status() -> dict[str, object]:
 
 
 async def suggest_places(query: str, limit: int = 5) -> tuple[str, list[GeocodingSuggestion]]:
-    """Autocomplete US places with 24h Redis cache and provider fallback chain."""
+    """Autocomplete global places with 24h cache and multi-provider fallback chain."""
     norm = " ".join(query.strip().lower().split())
     q_hash = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:20]
-    cache_key = f"geo:v1:{q_hash}:{limit}"
+    cache_key = f"geo:v2:{q_hash}:{limit}"
     cache = get_cache()
     cached = await cache.get_json(cache_key)
     if isinstance(cached, dict) and isinstance(cached.get("suggestions"), list):
@@ -190,11 +191,13 @@ async def suggest_places(query: str, limit: int = 5) -> tuple[str, list[Geocodin
         geoapify = GeoapifyGeocodingProvider()
         tomtom_search = TomTomSearchProvider()
         open_meteo_geo = OpenMeteoGeocodingProvider()
+        photon_geo = PhotonGeocodingProvider()
 
         providers_chain: list[tuple[Any, bool]] = [
             (geoapify, geoapify.is_configured and geocoder_breaker.allow_request()),
             (tomtom_search, tomtom_search.is_configured),
             (open_meteo_geo, True),
+            (photon_geo, True),
         ]
 
         last_exc: Exception | None = None
@@ -203,6 +206,8 @@ async def suggest_places(query: str, limit: int = 5) -> tuple[str, list[Geocodin
                 continue
             try:
                 items = await provider.suggest(query.strip(), limit=limit)
+                if not items:
+                    continue
                 if idx == 0:
                     geocoder_breaker.record_success()
                 await cache.set_json(
@@ -230,7 +235,9 @@ async def suggest_places(query: str, limit: int = 5) -> tuple[str, list[Geocodin
                 if idx == 0:
                     geocoder_breaker.record_failure()
 
-        raise ProviderError("UPSTREAM_GEOCODE_ERROR", f"All geocoders failed: {last_exc}", 502)
+        if last_exc is not None:
+            raise ProviderError("UPSTREAM_GEOCODE_ERROR", f"All geocoders failed: {last_exc}", 502)
+        return "none", []
 
     return await get_singleflight().do(cache_key, _fetch)
 

@@ -26,7 +26,6 @@ class OpenMeteoGeocodingProvider:
                     "count": max(limit, 8),
                     "language": "en",
                     "format": "json",
-                    "countryCode": "US",
                 },
                 timeout=3.5,
             )
@@ -62,7 +61,8 @@ class OpenMeteoGeocodingProvider:
             city = str(item.get("name") or "")
             state = str(item.get("admin1") or "")
             tz_name = str(item.get("timezone") or "") or resolve_timezone(lat, lng).key
-            label = f"{city}, {state}, USA" if state else f"{city}, USA"
+            country = str(item.get("country") or item.get("country_code") or "")
+            label = ", ".join(part for part in (city, state, country) if part)
             suggestions.append(
                 GeocodingSuggestion(
                     label=label,

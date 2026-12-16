@@ -33,7 +33,7 @@ export function RouteComparisonModal({
       ref={dialogRef}
       onClose={onClose}
       aria-labelledby="cmp-modal-title"
-      className="m-auto w-[min(94vw,46rem)] rounded-2xl border border-slate-300 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      className="bg-whitish-canvas m-auto w-[min(94vw,46rem)] rounded-2xl border border-sky-200 p-5 shadow-2xl dark:border-slate-700"
     >
       <div className="flex items-start justify-between gap-4">
         <div>

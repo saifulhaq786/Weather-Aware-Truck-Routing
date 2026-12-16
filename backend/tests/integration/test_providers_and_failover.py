@@ -8,6 +8,8 @@ from typing import Any
 import httpx
 import respx
 from providers.geocoding.geoapify import GeoapifyGeocodingProvider
+from providers.geocoding.open_meteo_geo import OpenMeteoGeocodingProvider
+from providers.geocoding.photon import PhotonGeocodingProvider
 from providers.resilience import ResilientCache, normalize_redis_url
 from providers.routing.here import HereRoutingProvider
 from providers.routing.osrm import OsrmRoutingProvider
@@ -109,6 +111,58 @@ async def test_geoapify_extracts_timezone_iana() -> None:
     assert len(suggestions) == 1
     assert suggestions[0].timezone_iana == "America/Denver"
     assert suggestions[0].state_code == "WY"
+
+
+@respx.mock
+async def test_global_geocoders_support_international_locations() -> None:
+    om_route = respx.get("https://geocoding-api.open-meteo.com/v1/search").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "name": "Munich",
+                        "admin1": "Bavaria",
+                        "country": "Germany",
+                        "country_code": "DE",
+                        "latitude": 48.1351,
+                        "longitude": 11.5820,
+                        "timezone": "Europe/Berlin",
+                    }
+                ]
+            },
+        )
+    )
+    om_geo = OpenMeteoGeocodingProvider()
+    om_hits = await om_geo.suggest("Munich")
+    assert "countryCode" not in dict(om_route.calls.last.request.url.params)
+    assert om_hits[0].label == "Munich, Bavaria, Germany"
+    assert om_hits[0].timezone_iana == "Europe/Berlin"
+
+    respx.get("https://photon.komoot.io/api/").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "features": [
+                    {
+                        "geometry": {"coordinates": [4.4777, 51.9244]},
+                        "properties": {
+                            "name": "Port of Rotterdam",
+                            "city": "Rotterdam",
+                            "state": "South Holland",
+                            "country": "Netherlands",
+                            "countrycode": "NL",
+                        },
+                    }
+                ]
+            },
+        )
+    )
+    photon = PhotonGeocodingProvider()
+    photon_hits = await photon.suggest("Rotterdam Port")
+    assert len(photon_hits) == 1
+    assert photon_hits[0].timezone_iana == "Europe/Amsterdam"
+    assert "Rotterdam" in photon_hits[0].label
 
 
 @respx.mock

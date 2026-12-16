@@ -20,7 +20,7 @@ async def geocode_suggest(
     q: Annotated[str, Query(min_length=2, max_length=120)],
     limit: Annotated[int, Query(ge=1, le=8)] = 5,
 ) -> dict[str, object]:
-    """Return US place suggestions with coordinates and IANA timezones."""
+    """Return global place suggestions with coordinates and IANA timezones."""
     await enforce_rate_limit(request, "geocode", limit=60, window_seconds=60)
     provider_name, suggestions = await suggest_places(q, limit=limit)
     return {

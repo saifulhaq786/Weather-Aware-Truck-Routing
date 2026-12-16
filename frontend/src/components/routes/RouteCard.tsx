@@ -32,7 +32,7 @@ export function RouteCard({
       onMouseLeave={() => onHover(null)}
       className={`rounded-xl border p-3.5 transition ${
         isSelected
-          ? 'border-sky-500 bg-sky-500/10 shadow-md ring-1 ring-sky-500/40'
+          ? 'border-cyan-500 bg-cyan-50/75 shadow-md ring-1 ring-cyan-400/45 dark:border-cyan-400 dark:bg-cyan-950/35'
           : 'border-slate-300 bg-white hover:border-slate-400 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:border-slate-700'
       }`}
     >

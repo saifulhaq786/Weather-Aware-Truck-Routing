@@ -107,3 +107,53 @@ export const FALLBACK_BLANK_STYLE: StyleSpecification = {
     },
   ],
 };
+
+export const FALLBACK_LIGHT_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [
+    {
+      id: 'background',
+      type: 'background',
+      paint: {
+        'background-color': '#eef7fc',
+      },
+    },
+  ],
+};
+
+export const SATELLITE_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    'esri-world-imagery': {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+      maxzoom: 18,
+      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+    },
+    'esri-ref-places': {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+      maxzoom: 18,
+    },
+  },
+  layers: [
+    {
+      id: 'esri-satellite-base',
+      type: 'raster',
+      source: 'esri-world-imagery',
+    },
+    {
+      id: 'esri-satellite-labels',
+      type: 'raster',
+      source: 'esri-ref-places',
+      paint: { 'raster-opacity': 0.88 },
+    },
+  ],
+};

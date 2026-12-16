@@ -149,7 +149,7 @@ export function PlaceAutocomplete({
               setIsOpen(false);
             }
           }}
-          className="min-h-12 w-full rounded-lg border border-slate-300 bg-white pr-8 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="min-h-12 w-full rounded-xl border border-[#7eaac7] bg-white/95 pr-8 pl-9 text-base text-[#0f2537] placeholder:text-[#5c788e] focus-visible:outline-2 focus-visible:outline-[#0284c7] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
         />
         {isSearching && (
           <span
@@ -181,7 +181,7 @@ export function PlaceAutocomplete({
                 onMouseEnter={() => setActiveIndex(idx)}
                 className={`flex cursor-pointer items-center justify-between px-3 py-2.5 text-sm ${
                   active
-                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                    ? 'bg-cyan-500/15 text-[#0369a1] dark:text-cyan-300'
                     : 'text-slate-800 dark:text-slate-200'
                 }`}
               >

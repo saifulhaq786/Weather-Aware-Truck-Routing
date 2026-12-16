@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RouteOption } from '../../src/api/types';
+import { LandingPage } from '../../src/components/landing/LandingPage';
 import { RouteCard } from '../../src/components/routes/RouteCard';
 
 const sampleRoute: RouteOption = {
@@ -63,5 +64,46 @@ describe('RouteCard', () => {
     expect(screen.getByText('2 Load Escalated')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Apply \+4h Departure/i }));
     expect(onApplyAdvisory).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LandingPage', () => {
+  it('renders hero simulator, risk matrix, and routes to dashboard or preset', () => {
+    const onNavigateDashboard = vi.fn();
+    const onLaunchPreset = vi.fn();
+    const onPreloadDashboard = vi.fn();
+
+    render(
+      <LandingPage
+        onNavigateDashboard={onNavigateDashboard}
+        onLaunchPreset={onLaunchPreset}
+        onPreloadDashboard={onPreloadDashboard}
+      />
+    );
+
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: /Route Heavy Loads Around Severe Weather Before Dispatch/i,
+      })
+    ).toBeInTheDocument();
+
+    // Default 38k lb escalates I-80 to NO TRAVEL; switching to 25k lb drops to SEVERE
+    expect(screen.getByTestId('hero-i80-status')).toHaveTextContent('NO TRAVEL');
+    fireEvent.click(screen.getByTestId('hero-weight-25000'));
+    expect(screen.getByTestId('hero-i80-status')).toHaveTextContent('SEVERE');
+
+    // Semantic risk matrix table renders
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByText('Sustained Wind (mph)')).toBeInTheDocument();
+
+    // Primary CTA launches dashboard
+    fireEvent.click(screen.getByTestId('hero-launch-dashboard-cta'));
+    expect(onNavigateDashboard).toHaveBeenCalledTimes(1);
+
+    // Preset corridor button launches chosen corridor preset
+    fireEvent.click(screen.getByTestId('landing-preset-gs1-i80-wind'));
+    expect(onLaunchPreset).toHaveBeenCalledTimes(1);
+    expect(onLaunchPreset.mock.calls[0]?.[0]).toMatchObject({ id: 'gs1-i80-wind' });
   });
 });

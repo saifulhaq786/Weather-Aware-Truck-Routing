@@ -49,7 +49,7 @@ export function DepartureTimePicker({
         aria-invalid={error ? 'true' : 'false'}
         aria-describedby={error ? `${hintId} ${errorId}` : hintId}
         onChange={(e) => onChange(e.target.value)}
-        className="font-mono-num min-h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="font-mono-num min-h-12 w-full rounded-xl border border-[#7eaac7] bg-white/95 px-3 text-base text-[#0f2537] focus-visible:outline-2 focus-visible:outline-[#0284c7] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
       />
 
       {error && (

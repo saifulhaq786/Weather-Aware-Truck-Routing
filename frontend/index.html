@@ -7,12 +7,17 @@
     <script>
       try {
         var saved = localStorage.getItem('spotter-color-scheme');
-        if (saved === 'light' || saved === 'dark') {
-          document.querySelector('meta[name="color-scheme"]').content = saved;
-        }
+        var resolved = saved === 'dark' ? 'dark' : 'light';
+        document.documentElement.classList.toggle('dark', resolved === 'dark');
+        document.documentElement.style.colorScheme = resolved;
+        document.querySelector('meta[name="color-scheme"]').content = resolved;
       } catch (e) {}
     </script>
-    <title>Spotter — Weather-Aware Truck Routing</title>
+    <title>Spotter — Global Weather-Aware Truck Routing</title>
+    <meta
+      name="description"
+      content="Evaluate up to 3 commercial truck corridors across hourly ETA weather checkpoints, monotonic load-weight stability rules, and 60fps 0-48h heatmaps."
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

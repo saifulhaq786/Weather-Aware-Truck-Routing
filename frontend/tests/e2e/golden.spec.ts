@@ -265,6 +265,20 @@ test('GS-1 route recommendation, 60fps heatmap scrub, layer switches, and zero-D
   );
 
   await page.goto('/');
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: /Route Heavy Loads Around Severe Weather Before Dispatch/i,
+    })
+  ).toBeVisible();
+
+  // Verify hero interactive load-weight rule toggle works before entering dashboard
+  await expect(page.getByTestId('hero-i80-status')).toContainText('NO TRAVEL');
+  await page.getByTestId('hero-weight-25000').click();
+  await expect(page.getByTestId('hero-i80-status')).toContainText('SEVERE');
+
+  await page.getByTestId('hero-launch-dashboard-cta').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.getByTestId('analyze-routes-btn').click();
 
   await expect(page.getByTestId('route-card-list')).toBeVisible();
@@ -288,13 +302,50 @@ test('GS-1 route recommendation, 60fps heatmap scrub, layer switches, and zero-D
   const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
   expect(p95).toBeLessThanOrEqual(8.0);
 
-  // Layer switching & theme toggle
+  // Layer switching, theme toggle & back-to-home navigation
   await page.getByTestId('layer-tab-snow').click();
   await expect(page.getByText('Snowfall (in/hr)')).toBeVisible();
   await page.getByTestId('theme-toggle-btn').click();
+
+  await page.getByTestId('back-to-home-link').click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: /Route Heavy Loads Around Severe Weather Before Dispatch/i,
+    })
+  ).toBeVisible();
 });
 
-test('mobile viewport 375x812 renders without horizontal overflow', async ({ page }) => {
+test('landing corridor preset launches dashboard analysis cleanly', async ({ page }) => {
+  const payload = buildMockTripResponse(20);
+  await page.route('**/api/v1/health/', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' })
+  );
+  await page.route('**/api/v1/trips/analyze/', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(payload),
+    })
+  );
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ version: 8, sources: {}, layers: [] }),
+    })
+  );
+
+  await page.goto('/');
+  await page.getByTestId('landing-preset-gs1-i80-wind').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByTestId('route-card-list')).toBeVisible({ timeout: 15_000 });
+});
+
+test('mobile viewport 375x812 renders landing and dashboard without horizontal overflow', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.route('**/api/v1/health/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' })
@@ -308,8 +359,14 @@ test('mobile viewport 375x812 renders without horizontal overflow', async ({ pag
   );
 
   await page.goto('/');
-  const overflow = await page.evaluate(
+  const landingOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth
   );
-  expect(overflow).toBe(false);
+  expect(landingOverflow).toBe(false);
+
+  await page.goto('/dashboard');
+  const dashboardOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(dashboardOverflow).toBe(false);
 });

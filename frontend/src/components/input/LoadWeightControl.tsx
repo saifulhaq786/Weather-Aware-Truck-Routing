@@ -55,7 +55,7 @@ export function LoadWeightControl({ value, onChange, error }: LoadWeightControlP
               const parsed = Number(e.target.value);
               onChange(Number.isFinite(parsed) ? Math.max(0, Math.min(120_000, parsed)) : 0);
             }}
-            className="font-mono-num min-h-10 w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-right text-base font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            className="font-mono-num min-h-10 w-28 rounded-xl border border-[#7eaac7] bg-white/95 px-2.5 py-1 text-right text-base font-semibold text-[#0f2537] focus-visible:outline-2 focus-visible:outline-[#0284c7] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
           />
           <span className="text-xs font-medium opacity-70">lb</span>
         </div>
@@ -97,7 +97,7 @@ export function LoadWeightControl({ value, onChange, error }: LoadWeightControlP
               onClick={() => onChange(p.value)}
               className={`min-h-8 rounded-md border px-2 py-1 text-xs font-medium transition ${
                 active
-                  ? 'border-sky-500 bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                  ? 'border-[#0284c7] bg-cyan-500/15 text-[#0369a1] dark:border-cyan-400 dark:text-cyan-300'
                   : 'border-slate-300 bg-slate-100/70 text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >

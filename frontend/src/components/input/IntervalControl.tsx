@@ -39,7 +39,7 @@ export function IntervalControl({ value, onChange }: IntervalControlProps) {
                 htmlFor={radioId}
                 className={`flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-lg border px-2 py-1.5 text-center transition peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-sky-500 ${
                   checked
-                    ? 'border-sky-500 bg-sky-500/20 text-sky-700 dark:text-sky-200'
+                    ? 'border-[#0284c7] bg-cyan-500/15 text-[#0369a1] dark:border-cyan-400 dark:text-cyan-200'
                     : 'border-slate-300 bg-slate-100/60 text-slate-700 hover:bg-slate-200/70 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >

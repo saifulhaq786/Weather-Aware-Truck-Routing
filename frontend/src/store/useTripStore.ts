@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import { analyzeTripRoutes } from '../api/trips';
 import {
   ApiClientError,
+  type BasemapStyle,
   type HeatmapMetric,
+  type MapProjectionMode,
   type PlaceSelection,
   type ResolvedTheme,
   type SamplingInterval,
@@ -98,6 +100,25 @@ export const GOLDEN_PRESETS: GoldenPreset[] = [
     loadWeightLbs: 42_000,
     intervalMiles: 10,
   },
+  {
+    id: 'gs5-alps-global',
+    title: 'Munich → Milan (Alpine Global)',
+    subtitle: 'Brenner Pass Europe · Global OSM/Open-Meteo · 42k lb',
+    origin: {
+      label: 'Munich, Bavaria, Germany',
+      lat: 48.135125,
+      lng: 11.581981,
+      timezone_iana: 'Europe/Berlin',
+    },
+    destination: {
+      label: 'Milan, Lombardy, Italy',
+      lat: 45.464204,
+      lng: 9.189982,
+      timezone_iana: 'Europe/Rome',
+    },
+    loadWeightLbs: 42_000,
+    intervalMiles: 25,
+  },
 ];
 
 function getInitialThemePref(): ThemePreference {
@@ -107,31 +128,26 @@ function getInitialThemePref(): ThemePreference {
   } catch {
     // ignore storage errors
   }
-  return 'system';
+  return 'light';
 }
 
 function resolveTheme(pref: ThemePreference): ResolvedTheme {
-  if (pref === 'light' || pref === 'dark') return pref;
-  if (
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-color-scheme: light)').matches
-  ) {
-    return 'light';
-  }
-  return 'dark';
+  if (pref === 'dark') return 'dark';
+  return 'light';
 }
 
 function applyThemeToMeta(pref: ThemePreference): void {
-  const meta = document.querySelector('meta[name="color-scheme"]');
-  if (meta) {
-    meta.setAttribute('content', pref === 'system' ? 'light dark' : pref);
+  const resolved = resolveTheme(pref);
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('dark', resolved === 'dark');
+    document.documentElement.style.colorScheme = resolved;
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.setAttribute('content', resolved);
+    }
   }
   try {
-    if (pref === 'system') {
-      window.localStorage.removeItem('spotter-color-scheme');
-    } else {
-      window.localStorage.setItem('spotter-color-scheme', pref);
-    }
+    window.localStorage.setItem('spotter-color-scheme', resolved);
   } catch {
     // ignore
   }
@@ -162,6 +178,9 @@ interface TripState {
 
   themePref: ThemePreference;
   resolvedTheme: ResolvedTheme;
+  basemapStyle: BasemapStyle;
+  mapProjection: MapProjectionMode;
+  fitBoundsNonce: number;
 
   setOrigin: (place: PlaceSelection | null) => void;
   setDestination: (place: PlaceSelection | null) => void;
@@ -183,6 +202,9 @@ interface TripState {
   setPlaybackSpeed: (speed: 1 | 2 | 4) => void;
 
   toggleTheme: () => void;
+  setBasemapStyle: (style: BasemapStyle) => void;
+  setMapProjection: (projection: MapProjectionMode) => void;
+  triggerFitBounds: () => void;
   syncSystemTheme: () => void;
   clearError: () => void;
 
@@ -192,7 +214,9 @@ interface TripState {
 }
 
 let activeController: AbortController | null = null;
-const initialPref = typeof window !== 'undefined' ? getInitialThemePref() : 'system';
+const initialPref: ThemePreference =
+  typeof window !== 'undefined' ? getInitialThemePref() : 'light';
+const initialResolved = resolveTheme(initialPref);
 
 export const useTripStore = create<TripState>((set, get) => ({
   origin: GOLDEN_PRESETS[0]!.origin,
@@ -218,7 +242,10 @@ export const useTripStore = create<TripState>((set, get) => ({
   playbackSpeed: 1,
 
   themePref: initialPref,
-  resolvedTheme: resolveTheme(initialPref),
+  resolvedTheme: initialResolved,
+  basemapStyle: initialResolved === 'dark' ? 'dark' : 'liberty',
+  mapProjection: 'mercator',
+  fitBoundsNonce: 0,
 
   setOrigin: (origin) => set({ origin }),
   setDestination: (destination) => set({ destination }),
@@ -243,15 +270,31 @@ export const useTripStore = create<TripState>((set, get) => ({
   setIsPlaying: (isPlaying) => set({ isPlaying }),
   setPlaybackSpeed: (playbackSpeed) => set({ playbackSpeed }),
 
+  setBasemapStyle: (basemapStyle) =>
+    set((s) => {
+      if (basemapStyle === 'dark' && s.resolvedTheme !== 'dark') {
+        applyThemeToMeta('dark');
+        return { basemapStyle, themePref: 'dark', resolvedTheme: 'dark' };
+      }
+      if (
+        (basemapStyle === 'liberty' || basemapStyle === 'positron') &&
+        s.resolvedTheme === 'dark'
+      ) {
+        applyThemeToMeta('light');
+        return { basemapStyle, themePref: 'light', resolvedTheme: 'light' };
+      }
+      return { basemapStyle };
+    }),
+  setMapProjection: (mapProjection) => set({ mapProjection }),
+  triggerFitBounds: () => set((s) => ({ fitBoundsNonce: s.fitBoundsNonce + 1 })),
+
   toggleTheme: () =>
     set((s) => {
       const target: ResolvedTheme = s.resolvedTheme === 'dark' ? 'light' : 'dark';
-      const system: ResolvedTheme = window.matchMedia?.('(prefers-color-scheme: light)').matches
-        ? 'light'
-        : 'dark';
-      const nextPref: ThemePreference = target === system ? 'system' : target;
-      applyThemeToMeta(nextPref);
-      return { themePref: nextPref, resolvedTheme: target };
+      applyThemeToMeta(target);
+      const nextBasemap: BasemapStyle =
+        s.basemapStyle === 'satellite' ? 'satellite' : target === 'dark' ? 'dark' : 'liberty';
+      return { themePref: target, resolvedTheme: target, basemapStyle: nextBasemap };
     }),
 
   syncSystemTheme: () =>

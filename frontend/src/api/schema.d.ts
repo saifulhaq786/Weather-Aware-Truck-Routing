@@ -13,7 +13,7 @@ export interface paths {
     };
     /**
      * Geocode Suggest
-     * @description Return US place suggestions with coordinates and IANA timezones.
+     * @description Return global place suggestions with coordinates and IANA timezones.
      */
     get: operations['api_routes_geocode_geocode_suggest'];
     put?: never;

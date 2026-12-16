@@ -4,6 +4,7 @@ import Map, {
   Layer,
   Marker,
   NavigationControl,
+  ScaleControl,
   Source,
 } from '@vis.gl/react-maplibre';
 import type { MapLayerMouseEvent, MapRef } from '@vis.gl/react-maplibre';
@@ -30,16 +31,19 @@ import {
   buildCheckpointsGeoJson,
   buildRoutesGeoJson,
   FALLBACK_BLANK_STYLE,
+  FALLBACK_LIGHT_STYLE,
   findRoadOrLabelBeforeId,
   getRiskCircleColorExpression,
+  SATELLITE_STYLE,
 } from './MapStyleLayers';
 
 const STYLE_DARK =
   (import.meta.env.VITE_MAP_STYLE_DARK as string | undefined) ||
   'https://tiles.openfreemap.org/styles/dark';
-const STYLE_LIGHT =
+const STYLE_LIBERTY =
   (import.meta.env.VITE_MAP_STYLE_LIGHT as string | undefined) ||
-  'https://tiles.openfreemap.org/styles/positron';
+  'https://tiles.openfreemap.org/styles/liberty';
+const STYLE_POSITRON = 'https://tiles.openfreemap.org/styles/positron';
 
 interface HoverPillState {
   x: number;
@@ -76,11 +80,21 @@ export function RouteMap() {
   const [cursorPointer, setCursorPointer] = useState(false);
   const [mapVersion, setMapVersion] = useState(0);
 
+  const basemapStyle = useTripStore((s) => s.basemapStyle);
+  const mapProjection = useTripStore((s) => s.mapProjection);
+  const fitBoundsNonce = useTripStore((s) => s.fitBoundsNonce);
+
   const mapStyle = styleLoadFailed
-    ? FALLBACK_BLANK_STYLE
-    : resolvedTheme === 'dark'
-      ? STYLE_DARK
-      : STYLE_LIGHT;
+    ? resolvedTheme === 'dark'
+      ? FALLBACK_BLANK_STYLE
+      : FALLBACK_LIGHT_STYLE
+    : basemapStyle === 'satellite'
+      ? SATELLITE_STYLE
+      : basemapStyle === 'dark' || (resolvedTheme === 'dark' && basemapStyle !== 'positron')
+        ? STYLE_DARK
+        : basemapStyle === 'positron'
+          ? STYLE_POSITRON
+          : STYLE_LIBERTY;
 
   // Build imperative heatmap engine once whenever trip payload changes
   useEffect(() => {
@@ -99,7 +113,11 @@ export function RouteMap() {
     renderHeatmapFrame(engineRef.current, sliderHour, heatmapMetric, nativeMapRef.current);
   }, [resolvedTheme, sliderHour, heatmapMetric]);
 
-  // Fit bounds when analysis loads or selected route changes
+  useEffect(() => {
+    setStyleLoadFailed(false);
+  }, [basemapStyle, resolvedTheme]);
+
+  // Fit bounds when analysis loads or user clicks Fit Corridor
   useEffect(() => {
     const map = nativeMapRef.current;
     if (!map || !analysis) return;
@@ -112,12 +130,12 @@ export function RouteMap() {
       ],
       {
         padding: isDesktop
-          ? { top: 64, right: 48, bottom: 130, left: 48 }
-          : { top: 76, right: 24, bottom: 220, left: 24 },
+          ? { top: 88, right: 48, bottom: 136, left: 48 }
+          : { top: 88, right: 20, bottom: 220, left: 20 },
         duration: 650,
       }
     );
-  }, [analysis]);
+  }, [analysis, fitBoundsNonce]);
 
   const initialHeatmapUrl = useMemo(() => {
     if (!analysis) return undefined;
@@ -222,7 +240,8 @@ export function RouteMap() {
       <Map
         key={mapVersion}
         ref={mapWrapperRef}
-        initialViewState={{ longitude: -98.5, latitude: 39.8, zoom: 3.7 }}
+        initialViewState={{ longitude: -98.5, latitude: 39.8, zoom: 3.1 }}
+        projection={mapProjection}
         mapStyle={mapStyle}
         attributionControl={false}
         interactiveLayerIds={
@@ -265,7 +284,8 @@ export function RouteMap() {
         onClick={handleClick}
         style={{ width: '100%', height: '100%' }}
       >
-        <NavigationControl position="top-left" showCompass={false} />
+        <NavigationControl position="top-left" showCompass visualizePitch />
+        <ScaleControl position="top-left" unit="imperial" />
         <AttributionControl
           position="bottom-right"
           customAttribution="Weather: Open-Meteo (CC BY 4.0) · Geocoding: Geoapify"
@@ -496,7 +516,7 @@ export function RouteMap() {
 
       {/* Map UI HUD Overlay */}
       <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 pb-34 sm:p-4 sm:pb-34 lg:pb-4">
-        <div className="flex items-start justify-end">
+        <div className="flex items-start justify-end pl-12 sm:pl-0">
           <LayerSwitcher />
         </div>
 
@@ -520,7 +540,7 @@ export function RouteMap() {
               setWebglLost(false);
               setMapVersion((v) => v + 1);
             }}
-            className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white"
+            className="aqua-primary-btn rounded-lg px-4 py-2 text-xs font-semibold text-white"
           >
             Reload Map
           </button>

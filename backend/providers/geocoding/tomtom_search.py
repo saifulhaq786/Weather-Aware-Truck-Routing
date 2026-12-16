@@ -12,7 +12,7 @@ from providers.http_client import get_http_client, with_transient_retry
 
 
 class TomTomSearchProvider:
-    """Secondary US autocomplete adapter using TomTom Fuzzy Search."""
+    """Global geocoding autocomplete adapter using TomTom Fuzzy Search."""
 
     name = "tomtom_search"
 
@@ -35,7 +35,6 @@ class TomTomSearchProvider:
                 f"https://api.tomtom.com/search/2/search/{encoded_q}.json",
                 params={
                     "typeahead": "true",
-                    "countrySet": "US",
                     "limit": limit,
                     "key": self._api_key,
                 },
@@ -78,7 +77,9 @@ class TomTomSearchProvider:
             city = str(addr.get("municipality") or addr.get("municipalitySubdivision") or "")
             state = str(addr.get("countrySubdivisionName") or "")
             state_code = str(addr.get("countrySubdivision") or "")
-            label = str(addr.get("freeformAddress") or f"{city}, {state_code}".strip(", "))
+            country = str(addr.get("country") or addr.get("countryCode") or "")
+            fallback_parts = [p for p in (city, state_code or state, country) if p]
+            label = str(addr.get("freeformAddress") or ", ".join(fallback_parts))
             suggestions.append(
                 GeocodingSuggestion(
                     label=label,

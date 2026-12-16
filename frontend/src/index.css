@@ -1,21 +1,135 @@
 @import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --in-oklab: ;
+  --in-oklch: ;
+  --aqua-deep: #0369a1;
+  --aqua-primary: #0082c4;
+  --aqua-vibrant: #00a8e8;
+  --aqua-cyan: #06b6d4;
+  --aqua-tint: #eef8fd;
+  --scrollbar-track: #f1f8fc;
+  --scrollbar-thumb: #6b8fa8;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.dark {
+  --scrollbar-track: #0f172a;
+  --scrollbar-thumb: #475569;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+    --in-oklch: in oklch;
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  .scroller {
+    scrollbar-width: auto;
+  }
+  .scroller::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .scroller::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  .scroller::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+.bg-whitish-canvas {
+  background:
+    radial-gradient(920px 420px at 88% -8%, rgba(6, 182, 212, 0.08), transparent 65%),
+    linear-gradient(155deg var(--in-oklab), #ffffff 0%, #f8fcfe 54%, #eef7fc 100%);
+  color: #0f2537;
+}
+
+.dark .bg-whitish-canvas {
+  background:
+    radial-gradient(920px 420px at 88% -8%, rgba(6, 182, 212, 0.14), transparent 65%),
+    linear-gradient(155deg var(--in-oklab), #07111e 0%, #0b1627 56%, #0f1f36 100%);
+  color: #f1f5f9;
+}
+
+.glass-surface {
+  background: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(246, 251, 254, 0.9) 100%
+  );
+  border: 1px solid rgba(182, 222, 242, 0.9);
+  backdrop-filter: blur(12px);
+}
+
+.dark .glass-surface {
+  background: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(15, 23, 42, 0.92) 0%,
+    rgba(15, 23, 42, 0.86) 100%
+  );
+  border: 1px solid rgba(51, 65, 85, 0.85);
+}
+
+.aqua-primary-btn {
+  background: linear-gradient(135deg var(--in-oklab), #0369a1 0%, #007ec2 100%);
+  box-shadow:
+    0 6px 18px -4px rgba(0, 126, 194, 0.36),
+    inset 0 1px 0 rgba(125, 211, 252, 0.42);
+}
+
+.aqua-primary-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg var(--in-oklab), #075985 0%, #0284c7 100%);
+}
+
+.aqua-kpi-card {
+  background: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(242, 250, 254, 0.92) 100%
+  );
+  border: 1px solid rgba(186, 224, 244, 0.9);
+  box-shadow: 0 4px 16px -6px rgba(15, 37, 55, 0.08);
+}
+
+.dark .aqua-kpi-card {
+  background: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(15, 23, 42, 0.92) 0%,
+    rgba(17, 29, 49, 0.88) 100%
+  );
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+@media (forced-colors: active) {
+  .glass-surface,
+  .aqua-kpi-card,
+  .aqua-primary-btn {
+    border: 1px solid CanvasText;
+  }
+}
 
 :root {
   color-scheme: light dark;
 
-  --surface-canvas-light: #f8fafc;
-  --surface-canvas-dark: #0b1120;
+  --surface-canvas-light: #f9fcfe;
+  --surface-canvas-dark: #07111e;
   --surface-panel-light: #ffffff;
   --surface-panel-dark: #0f172a;
-  --surface-elevated-light: #f1f5f9;
+  --surface-elevated-light: #edf7fc;
   --surface-elevated-dark: #1e293b;
-  --border-subtle-light: #cbd5e1;
+  --border-subtle-light: #c8e1f0;
   --border-subtle-dark: #334155;
-  --text-primary-light: #0f172a;
+  --text-primary-light: #0f2537;
   --text-primary-dark: #f8fafc;
-  --text-muted-light: #475569;
+  --text-muted-light: #47647a;
   --text-muted-dark: #94a3b8;
-  --brand-accent-light: #0284c7;
+  --brand-accent-light: #007ec2;
   --brand-accent-dark: #38bdf8;
 
   --surface-canvas: var(--surface-canvas-light);
@@ -62,13 +176,23 @@
   scrollbar-color: var(--border-subtle) var(--surface-canvas);
 }
 
-html,
+html {
+  min-height: 100%;
+  scroll-padding-top: 5rem;
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+}
+
 body,
 #root {
-  height: 100%;
+  min-height: 100dvh;
   margin: 0;
   background-color: var(--surface-canvas);
   color: var(--text-primary);
+}
+
+.landing-main-target:target {
+  scroll-margin-top: 5rem;
 }
 
 .font-mono-num {
