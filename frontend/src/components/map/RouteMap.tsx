@@ -247,9 +247,13 @@ export function RouteMap() {
             }
           }
         }}
-        onError={() => {
+        onError={(evt) => {
+          const msg = evt.error instanceof Error ? evt.error.message : String(evt.error ?? '');
           const map = mapWrapperRef.current?.getMap();
-          if (!styleLoadFailed && (!map || !map.isStyleLoaded())) {
+          const hasLoadedBasemap = (map?.getStyle()?.layers?.length ?? 0) > 2;
+          console.warn('[SpotterMap] Map error:', msg);
+          // Only drop to blank fallback if the basemap style itself failed to load cleanly.
+          if (!styleLoadFailed && !hasLoadedBasemap) {
             setStyleLoadFailed(true);
           }
         }}
@@ -380,14 +384,22 @@ export function RouteMap() {
                 'circle-stroke-width': 1.5,
                 'circle-stroke-color': resolvedTheme === 'dark' ? '#0F172A' : '#FFFFFF',
                 'circle-opacity': [
-                  '*',
-                  ['interpolate', ['linear'], ['zoom'], 7.5, 0, 8.5, 0.95],
-                  ['case', ['==', ['get', 'route_id'], activeRouteId], 1, 0.25],
+                  'interpolate',
+                  ['linear'],
+                  ['zoom'],
+                  7.5,
+                  0,
+                  8.5,
+                  ['case', ['==', ['get', 'route_id'], activeRouteId], 0.95, 0.25],
                 ],
                 'circle-stroke-opacity': [
-                  '*',
-                  ['interpolate', ['linear'], ['zoom'], 7.5, 0, 8.5, 0.95],
-                  ['case', ['==', ['get', 'route_id'], activeRouteId], 1, 0.25],
+                  'interpolate',
+                  ['linear'],
+                  ['zoom'],
+                  7.5,
+                  0,
+                  8.5,
+                  ['case', ['==', ['get', 'route_id'], activeRouteId], 0.95, 0.25],
                 ],
               }}
             />
