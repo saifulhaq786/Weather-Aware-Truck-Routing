@@ -256,7 +256,7 @@ export function CorridorDashboardBar() {
             </span>
           </div>
           <div className="font-mono-num mt-0.5 flex items-baseline justify-between gap-2 text-xs">
-            <span className="whitespace-nowrap text-sm font-bold text-[#0f2537] dark:text-slate-100">
+            <span className="text-sm font-bold whitespace-nowrap text-[#0f2537] dark:text-slate-100">
               {metrics.peakSnow.snow_in_hr.toFixed(2)}&quot;/h snow
             </span>
             <span className="truncate text-[#47647a] dark:text-slate-400">
@@ -274,7 +274,7 @@ export function CorridorDashboardBar() {
             <span className="text-[10px] font-bold tracking-wider text-[#47647a] uppercase dark:text-slate-400">
               Avg Risk · Clear
             </span>
-            <span className="font-mono-num whitespace-nowrap text-xs font-bold text-[#0f2537] dark:text-slate-100">
+            <span className="font-mono-num text-xs font-bold whitespace-nowrap text-[#0f2537] dark:text-slate-100">
               {activeRoute.avg_risk_score.toFixed(2)}/5 ·{' '}
               <span className="text-[#0369a1] dark:text-cyan-300">{metrics.clearPct}%</span>
             </span>

@@ -85,7 +85,10 @@ export function LayerSwitcher() {
           className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-xl border border-sky-200/80 bg-white/80 px-1.5 text-xs transition hover:border-sky-400 hover:bg-sky-50 sm:min-h-9 sm:min-w-9 sm:px-2 dark:border-slate-700 dark:bg-slate-900/80 dark:hover:bg-slate-800"
         >
           {heatmapVisible ? (
-            <Eye aria-hidden="true" className="h-3.5 w-3.5 text-[#0088cc] sm:h-4 sm:w-4 dark:text-cyan-400" />
+            <Eye
+              aria-hidden="true"
+              className="h-3.5 w-3.5 text-[#0088cc] sm:h-4 sm:w-4 dark:text-cyan-400"
+            />
           ) : (
             <EyeOff aria-hidden="true" className="h-3.5 w-3.5 opacity-60 sm:h-4 sm:w-4" />
           )}
