@@ -23,8 +23,8 @@ import {
   updateEngineTheme,
 } from '../../map/heatmapEngine';
 import { useTripStore } from '../../store/useTripStore';
+import { CorridorAnalyticsDeck } from '../routes/CorridorAnalyticsDeck';
 import { CheckpointInspector } from './CheckpointInspector';
-import { HeatmapScrubberBar } from './HeatmapScrubberBar';
 import { LayerSwitcher } from './LayerSwitcher';
 import { MapLegend } from './MapLegend';
 import {
@@ -57,6 +57,9 @@ interface HoverPillState {
 
 export function RouteMap() {
   const analysis = useTripStore((s) => s.analysis);
+  const origin = useTripStore((s) => s.origin);
+  const destination = useTripStore((s) => s.destination);
+  const mapPickTarget = useTripStore((s) => s.mapPickTarget);
   const selectedRouteId = useTripStore((s) => s.selectedRouteId);
   const hoveredRouteId = useTripStore((s) => s.hoveredRouteId);
   const selectedCheckpointIndex = useTripStore((s) => s.selectedCheckpointIndex);
@@ -68,6 +71,8 @@ export function RouteMap() {
 
   const setSelectedRouteId = useTripStore((s) => s.setSelectedRouteId);
   const setSelectedCheckpointIndex = useTripStore((s) => s.setSelectedCheckpointIndex);
+  const setMapPickTarget = useTripStore((s) => s.setMapPickTarget);
+  const pickLocationFromMap = useTripStore((s) => s.pickLocationFromMap);
 
   const mapWrapperRef = useRef<MapRef | null>(null);
   const nativeMapRef = useRef<MapLibreMap | null>(null);
@@ -116,6 +121,15 @@ export function RouteMap() {
   useEffect(() => {
     setStyleLoadFailed(false);
   }, [basemapStyle, resolvedTheme]);
+
+  useEffect(() => {
+    if (!mapPickTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMapPickTarget(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mapPickTarget, setMapPickTarget]);
 
   // Fit bounds when analysis loads or user clicks Fit Corridor
   useEffect(() => {
@@ -205,6 +219,10 @@ export function RouteMap() {
 
   const handleClick = useCallback(
     (e: MapLayerMouseEvent) => {
+      if (mapPickTarget) {
+        void pickLocationFromMap(e.lngLat.lat, e.lngLat.lng);
+        return;
+      }
       const features = e.features ?? [];
       const cpFeat = features.find((f) => f.layer?.id?.startsWith('checkpoints-'));
       if (cpFeat && cpFeat.properties) {
@@ -219,11 +237,13 @@ export function RouteMap() {
         setSelectedRouteId(String(routeFeat.properties.route_id));
       }
     },
-    [setSelectedCheckpointIndex, setSelectedRouteId]
+    [mapPickTarget, pickLocationFromMap, setSelectedCheckpointIndex, setSelectedRouteId]
   );
 
   const activeRouteId = selectedRouteId ?? analysis?.recommended_route_id ?? '';
   const highlightRouteId = hoveredRouteId ?? activeRouteId;
+  const originMarkerPoint = analysis?.origin ?? origin;
+  const destMarkerPoint = analysis?.destination ?? destination;
 
   const heatmapCoords:
     [[number, number], [number, number], [number, number], [number, number]] | null = analysis
@@ -245,7 +265,7 @@ export function RouteMap() {
         mapStyle={mapStyle}
         attributionControl={false}
         interactiveLayerIds={
-          analysis
+          analysis && !mapPickTarget
             ? [
                 'checkpoints-critical',
                 'checkpoints-detail',
@@ -254,7 +274,7 @@ export function RouteMap() {
               ]
             : undefined
         }
-        cursor={cursorPointer ? 'pointer' : 'grab'}
+        cursor={mapPickTarget ? 'crosshair' : cursorPointer ? 'pointer' : 'grab'}
         onLoad={handleLoad}
         onStyleData={() => {
           const map = mapWrapperRef.current?.getMap();
@@ -472,29 +492,29 @@ export function RouteMap() {
           </Source>
         )}
 
-        {analysis && (
-          <>
-            <Marker longitude={analysis.origin.lng} latitude={analysis.origin.lat} anchor="center">
-              <div
-                aria-label="Origin marker"
-                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-xs font-bold text-white shadow-lg"
-              >
-                A
-              </div>
-            </Marker>
-            <Marker
-              longitude={analysis.destination.lng}
-              latitude={analysis.destination.lat}
-              anchor="center"
+        {originMarkerPoint && (
+          <Marker
+            longitude={originMarkerPoint.lng}
+            latitude={originMarkerPoint.lat}
+            anchor="center"
+          >
+            <div
+              aria-label="Origin marker"
+              className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-xs font-bold text-white shadow-lg"
             >
-              <div
-                aria-label="Destination marker"
-                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-sky-600 text-xs font-bold text-white shadow-lg"
-              >
-                B
-              </div>
-            </Marker>
-          </>
+              A
+            </div>
+          </Marker>
+        )}
+        {destMarkerPoint && (
+          <Marker longitude={destMarkerPoint.lng} latitude={destMarkerPoint.lat} anchor="center">
+            <div
+              aria-label="Destination marker"
+              className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-sky-600 text-xs font-bold text-white shadow-lg"
+            >
+              B
+            </div>
+          </Marker>
         )}
       </Map>
 
@@ -516,7 +536,28 @@ export function RouteMap() {
 
       {/* Map UI HUD Overlay */}
       <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 pb-34 sm:p-4 sm:pb-34 lg:pb-4">
-        <div className="flex items-start justify-end pl-12 sm:pl-0">
+        <div className="flex flex-wrap items-start justify-between gap-2 pl-12 sm:pl-10">
+          <div>
+            {mapPickTarget && (
+              <div
+                role="status"
+                data-testid="map-pick-banner"
+                className="glass-surface pointer-events-auto flex items-center gap-2.5 rounded-xl border border-cyan-500/60 px-3 py-2 text-xs font-semibold text-[#0369a1] shadow-lg dark:text-cyan-300"
+              >
+                <span>
+                  Click anywhere on the map to set{' '}
+                  <strong>{mapPickTarget === 'origin' ? 'Origin (A)' : 'Destination (B)'}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMapPickTarget(null)}
+                  className="rounded-md border border-slate-300 bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
           <LayerSwitcher />
         </div>
 
@@ -525,7 +566,7 @@ export function RouteMap() {
             <MapLegend />
           </div>
           <div className="flex flex-col items-center gap-2 sm:flex-1 sm:px-4">
-            <HeatmapScrubberBar engineRef={engineRef} mapRef={nativeMapRef} />
+            <CorridorAnalyticsDeck engineRef={engineRef} mapRef={nativeMapRef} />
           </div>
           <CheckpointInspector />
         </div>

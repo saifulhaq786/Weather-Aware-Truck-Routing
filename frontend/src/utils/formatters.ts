@@ -59,6 +59,18 @@ export function getNextRoundedHourLocalValue(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:00`;
 }
 
+export function getOffsetLocalValue(hoursAhead: number): string {
+  const target = new Date(Date.now() + hoursAhead * 3600_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}T${pad(target.getHours())}:${pad(target.getMinutes())}`;
+}
+
+export function getTomorrowMorningLocalValue(): string {
+  const target = new Date(Date.now() + 24 * 3600_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}T06:00`;
+}
+
 export function formatUtcForDatetimeLocal(utcIso: string, timezoneIana?: string): string {
   const d = new Date(utcIso);
   if (Number.isNaN(d.getTime())) return getNextRoundedHourLocalValue();

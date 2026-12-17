@@ -11,6 +11,57 @@ import numpy as np
 from domain.models import HourlyWeatherSeries, WeatherSample, WeatherStatus
 
 GRID_STEPS_DEG = (0.10, 0.14, 0.18, 0.22, 0.28, 0.35)
+COMPASS_16 = (
+    "N",
+    "NNE",
+    "NE",
+    "ENE",
+    "E",
+    "ESE",
+    "SE",
+    "SSE",
+    "S",
+    "SSW",
+    "SW",
+    "WSW",
+    "W",
+    "WNW",
+    "NW",
+    "NNW",
+)
+
+
+def wind_degrees_to_compass(deg: float) -> str:
+    """Convert meteorological wind bearing degrees [0, 360) to 16-point compass label."""
+    idx = int(((deg % 360.0) / 22.5) + 0.5) % 16
+    return COMPASS_16[idx]
+
+
+def _interp_degrees(deg0: float, deg1: float, alpha: float) -> float:
+    diff = ((deg1 - deg0 + 540.0) % 360.0) - 180.0
+    return (deg0 + alpha * diff) % 360.0
+
+
+def convert_temp_to_f(value: float, unit: str) -> float:
+    """Convert temperature from Celsius or Fahrenheit into Fahrenheit."""
+    u = unit.strip().lower()
+    v = float(value)
+    if u in {"°c", "c", "celsius"}:
+        return round((v * 9.0 / 5.0) + 32.0, 2)
+    if u in {"°f", "f", "fahrenheit"}:
+        return round(v, 2)
+    return round(v, 2)
+
+
+def convert_visibility_to_miles(value: float, unit: str) -> float:
+    """Convert atmospheric visibility (m, km, or mi) into statute miles."""
+    clean = max(0.0, float(value))
+    u = unit.strip().lower()
+    if u in {"km"}:
+        return round(clean * 1000.0 / 1609.344, 2)
+    if u in {"mi", "mile", "miles"}:
+        return round(clean, 2)
+    return round(clean / 1609.344, 2)
 
 
 def convert_wind_to_mph(value: float, unit: str) -> float:
@@ -75,18 +126,30 @@ def normalize_open_meteo_hourly(
     rain_unit = hourly_units.get("rain", "mm")
     showers_unit = hourly_units.get("showers", rain_unit)
     snow_unit = hourly_units.get("snowfall", "cm")
+    temp_unit = hourly_units.get("temperature_2m", "°C")
+    vis_unit = hourly_units.get("visibility", "m")
 
     raw_wind = hourly.get("wind_speed_10m", [])
     raw_gust = hourly.get("wind_gusts_10m", [])
+    raw_wind_dir = hourly.get("wind_direction_10m", [])
     raw_rain = hourly.get("rain", [])
     raw_showers = hourly.get("showers", [])
     raw_snow = hourly.get("snowfall", [])
+    raw_temp = hourly.get("temperature_2m", [])
+    raw_vis = hourly.get("visibility", [])
 
     n = len(timestamps_utc)
     wind_mph: list[float] = []
     gust_mph: list[float] = []
+    wind_dir_deg: list[float] = []
     rain_in_hr: list[float] = []
     snow_in_hr: list[float] = []
+    temp_f: list[float] = []
+    vis_mi: list[float] = []
+
+    has_dir = bool(raw_wind_dir)
+    has_temp = bool(raw_temp)
+    has_vis = bool(raw_vis)
 
     def _pick(arr: list[float | None], idx: int) -> float:
         if idx < len(arr):
@@ -108,6 +171,13 @@ def normalize_open_meteo_hourly(
         rain_in_hr.append(round(rain_val, 6))
         snow_in_hr.append(convert_snow_to_in_hr(sn, snow_unit))
 
+        if has_dir:
+            wind_dir_deg.append(round(_pick(raw_wind_dir, i) % 360.0, 2))
+        if has_temp:
+            temp_f.append(convert_temp_to_f(_pick(raw_temp, i), temp_unit))
+        if has_vis:
+            vis_mi.append(convert_visibility_to_miles(_pick(raw_vis, i), vis_unit))
+
     return HourlyWeatherSeries(
         timestamps_utc=timestamps_utc,
         wind_mph=tuple(wind_mph),
@@ -117,6 +187,9 @@ def normalize_open_meteo_hourly(
         wind_semantics="instantaneous",
         precip_semantics="preceding_hour_sum",
         snow_source_type="direct_depth",
+        wind_direction_deg=tuple(wind_dir_deg),
+        temperature_f=tuple(temp_f),
+        visibility_miles=tuple(vis_mi),
     )
 
 
@@ -130,22 +203,32 @@ def sample_weather_at(series: HourlyWeatherSeries, target_utc: datetime) -> Weat
         status: WeatherStatus = (
             "beyond_horizon" if (ts[0] - target_utc) > timedelta(hours=1) else "ok"
         )
+        d0 = series.wind_direction_deg[0] if series.wind_direction_deg else None
         return WeatherSample(
             wind_mph=series.wind_mph[0],
             wind_gust_mph=series.wind_gust_mph[0],
             rain_in_hr=series.rain_in_hr[0],
             snow_in_hr=series.snow_in_hr[0],
             status=status,
+            wind_direction_deg=d0,
+            wind_compass=wind_degrees_to_compass(d0) if d0 is not None else None,
+            temperature_f=series.temperature_f[0] if series.temperature_f else None,
+            visibility_miles=series.visibility_miles[0] if series.visibility_miles else None,
         )
 
     if target_utc >= ts[-1]:
         status = "beyond_horizon" if target_utc > ts[-1] else "ok"
+        d_last = series.wind_direction_deg[-1] if series.wind_direction_deg else None
         return WeatherSample(
             wind_mph=series.wind_mph[-1],
             wind_gust_mph=series.wind_gust_mph[-1],
             rain_in_hr=series.rain_in_hr[-1],
             snow_in_hr=series.snow_in_hr[-1],
             status=status,
+            wind_direction_deg=d_last,
+            wind_compass=wind_degrees_to_compass(d_last) if d_last is not None else None,
+            temperature_f=series.temperature_f[-1] if series.temperature_f else None,
+            visibility_miles=series.visibility_miles[-1] if series.visibility_miles else None,
         )
 
     i0 = max(0, min(len(ts) - 2, bisect_right(ts, target_utc) - 1))
@@ -158,6 +241,22 @@ def sample_weather_at(series: HourlyWeatherSeries, target_utc: datetime) -> Weat
     # Wind is instantaneous at timestamp t -> linear interpolation
     wind_val = round((1.0 - alpha) * series.wind_mph[i0] + alpha * series.wind_mph[i1], 6)
     gust_val = round((1.0 - alpha) * series.wind_gust_mph[i0] + alpha * series.wind_gust_mph[i1], 6)
+
+    dir_val: float | None = None
+    if len(series.wind_direction_deg) > i1:
+        dir_val = round(
+            _interp_degrees(series.wind_direction_deg[i0], series.wind_direction_deg[i1], alpha), 1
+        )
+    temp_val: float | None = None
+    if len(series.temperature_f) > i1:
+        temp_val = round(
+            (1.0 - alpha) * series.temperature_f[i0] + alpha * series.temperature_f[i1], 1
+        )
+    vis_val: float | None = None
+    if len(series.visibility_miles) > i1:
+        vis_val = round(
+            (1.0 - alpha) * series.visibility_miles[i0] + alpha * series.visibility_miles[i1], 2
+        )
 
     # Precipitation follows series semantics
     if series.precip_semantics == "preceding_hour_sum":
@@ -176,6 +275,10 @@ def sample_weather_at(series: HourlyWeatherSeries, target_utc: datetime) -> Weat
         rain_in_hr=rain_val,
         snow_in_hr=snow_val,
         status="ok",
+        wind_direction_deg=dir_val,
+        wind_compass=wind_degrees_to_compass(dir_val) if dir_val is not None else None,
+        temperature_f=temp_val,
+        visibility_miles=vis_val,
     )
 
 
@@ -292,10 +395,65 @@ def idw_sample_checkpoint_weather(
         [(lat, lng)], grid_nodes, grid_series, (eta_utc,), k_nearest=k_nearest
     )
     status: WeatherStatus = "beyond_horizon" if horizon_flags[0] else "ok"
+
+    # Compute IDW circular wind bearing, temperature, and visibility across k nearest grid nodes.
+    dir_deg: float | None = None
+    temp_f: float | None = None
+    vis_mi: float | None = None
+
+    if grid_nodes and grid_series:
+        lat_rad = math.radians(lat)
+        cos_lat = math.cos(lat_rad)
+        ranked: list[tuple[float, int]] = []
+        for idx, (nlat, nlng) in enumerate(grid_nodes):
+            dlat = (lat - nlat) * 69.0
+            dlng = (lng - nlng) * 69.0 * cos_lat
+            ranked.append((dlat * dlat + dlng * dlng, idx))
+        ranked.sort(key=lambda pair: pair[0])
+        top = ranked[: min(k_nearest, len(ranked))]
+
+        if top and top[0][0] <= 0.25:
+            exact_sample = sample_weather_at(grid_series[top[0][1]], eta_utc)
+            dir_deg = exact_sample.wind_direction_deg
+            temp_f = exact_sample.temperature_f
+            vis_mi = exact_sample.visibility_miles
+        elif top:
+            sin_sum = 0.0
+            cos_sum = 0.0
+            dir_w_sum = 0.0
+            temp_acc = 0.0
+            temp_w_sum = 0.0
+            vis_acc = 0.0
+            vis_w_sum = 0.0
+            for d2, node_idx in top:
+                wt = 1.0 / max(d2, 1e-6)
+                ns = sample_weather_at(grid_series[node_idx], eta_utc)
+                if ns.wind_direction_deg is not None:
+                    rad = math.radians(ns.wind_direction_deg)
+                    sin_sum += wt * math.sin(rad)
+                    cos_sum += wt * math.cos(rad)
+                    dir_w_sum += wt
+                if ns.temperature_f is not None:
+                    temp_acc += wt * ns.temperature_f
+                    temp_w_sum += wt
+                if ns.visibility_miles is not None:
+                    vis_acc += wt * ns.visibility_miles
+                    vis_w_sum += wt
+            if dir_w_sum > 0.0 and (abs(sin_sum) > 1e-9 or abs(cos_sum) > 1e-9):
+                dir_deg = round((math.degrees(math.atan2(sin_sum, cos_sum)) + 360.0) % 360.0, 1)
+            if temp_w_sum > 0.0:
+                temp_f = round(temp_acc / temp_w_sum, 1)
+            if vis_w_sum > 0.0:
+                vis_mi = round(vis_acc / vis_w_sum, 2)
+
     return WeatherSample(
         wind_mph=round(float(w[0, 0]), 6),
         wind_gust_mph=round(float(g[0, 0]), 6),
         rain_in_hr=round(float(r[0, 0]), 6),
         snow_in_hr=round(float(s[0, 0]), 6),
         status=status,
+        wind_direction_deg=dir_deg,
+        wind_compass=wind_degrees_to_compass(dir_deg) if dir_deg is not None else None,
+        temperature_f=temp_f,
+        visibility_miles=vis_mi,
     )

@@ -121,6 +121,9 @@ class HourlyWeatherSeries:
     wind_semantics: TemporalSemantics = "instantaneous"
     precip_semantics: TemporalSemantics = "preceding_hour_sum"
     snow_source_type: Literal["direct_depth", "swe_estimated"] = "direct_depth"
+    wind_direction_deg: tuple[float, ...] = ()
+    temperature_f: tuple[float, ...] = ()
+    visibility_miles: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -133,6 +136,10 @@ class WeatherSample:
     snow_in_hr: float
     status: WeatherStatus = "ok"
     gust_advisory: bool = False
+    wind_direction_deg: float | None = None
+    wind_compass: str | None = None
+    temperature_f: float | None = None
+    visibility_miles: float | None = None
 
 
 @dataclass(frozen=True)
@@ -170,6 +177,9 @@ class CheckpointEvaluation:
     load_escalated: bool
     dominant_hazard: HazardType
     triggered_rules: tuple[TriggeredRule, ...] = field(default_factory=tuple)
+    route_bearing_deg: float | None = None
+    crosswind_mph: float | None = None
+    freezing_precip_risk: bool = False
 
 
 @dataclass(frozen=True)

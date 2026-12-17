@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+  '/api/v1/geocode/reverse/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Geocode Reverse
+     * @description Reverse-geocode a clicked map point or GPS coordinate with its IANA timezone.
+     */
+    get: operations['api_routes_geocode_geocode_reverse'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/geocode/suggest/': {
     parameters: {
       query?: never;
@@ -84,6 +104,8 @@ export interface components {
       base_risk: 'LOW' | 'MODERATE' | 'HIGH' | 'SEVERE' | 'NO_TRAVEL';
       /** Checkpoint Index */
       checkpoint_index: number;
+      /** Crosswind Mph */
+      crosswind_mph?: number | null;
       /**
        * Dominant Hazard
        * @enum {string}
@@ -103,6 +125,11 @@ export interface components {
        * @enum {string}
        */
       final_risk: 'LOW' | 'MODERATE' | 'HIGH' | 'SEVERE' | 'NO_TRAVEL';
+      /**
+       * Freezing Precip Risk
+       * @default false
+       */
+      freezing_precip_risk: boolean;
       /** Gust Advisory */
       gust_advisory: boolean;
       /** Lat */
@@ -115,21 +142,31 @@ export interface components {
       mile_marker: number;
       /** Rain In Hr */
       rain_in_hr: number;
+      /** Route Bearing Deg */
+      route_bearing_deg?: number | null;
       /** Segment Miles Weight */
       segment_miles_weight: number;
       /** Snow In Hr */
       snow_in_hr: number;
+      /** Temperature F */
+      temperature_f?: number | null;
       /** Timezone Abbr */
       timezone_abbr: string;
       /** Timezone Iana */
       timezone_iana: string;
       /** Triggered Rules */
       triggered_rules: components['schemas']['TriggeredRuleSchema'][];
+      /** Visibility Miles */
+      visibility_miles?: number | null;
       /**
        * Weather Status
        * @enum {string}
        */
       weather_status: 'ok' | 'beyond_horizon' | 'unavailable';
+      /** Wind Compass */
+      wind_compass?: string | null;
+      /** Wind Direction Deg */
+      wind_direction_deg?: number | null;
       /** Wind Gust Mph */
       wind_gust_mph: number;
       /** Wind Mph */
@@ -395,6 +432,11 @@ export interface components {
       departure_utc?: string | null;
       destination: components['schemas']['EndpointLocationSchema'];
       /**
+       * Force Refresh
+       * @default false
+       */
+      force_refresh: boolean;
+      /**
        * Heatmap Height
        * @default 128
        */
@@ -416,6 +458,8 @@ export interface components {
     };
     /** TripAnalyzeResponseSchema */
     TripAnalyzeResponseSchema: {
+      /** Active Alerts */
+      active_alerts?: components['schemas']['WeatherAlertSchema'][];
       /** All Routes Impassable */
       all_routes_impassable: boolean;
       departure_advisory?: components['schemas']['DepartureAdvisorySchema'] | null;
@@ -463,6 +507,11 @@ export interface components {
     };
     /** TripMetaSchema */
     TripMetaSchema: {
+      /**
+       * Active Alerts Count
+       * @default 0
+       */
+      active_alerts_count: number;
       cache_hits: components['schemas']['CacheHitsSchema'];
       /** Compute Ms */
       compute_ms: number;
@@ -474,8 +523,30 @@ export interface components {
       weather_grid_deg: number;
       /** Weather Nodes Fetched */
       weather_nodes_fetched: number;
+      /**
+       * Weather Observed At Utc
+       * Format: date-time
+       */
+      weather_observed_at_utc: string;
       /** Weather Source */
       weather_source: string;
+    };
+    /** WeatherAlertSchema */
+    WeatherAlertSchema: {
+      /** Area Desc */
+      area_desc: string;
+      /** Event */
+      event: string;
+      /** Expires Utc */
+      expires_utc?: string | null;
+      /** Headline */
+      headline: string;
+      /** Id */
+      id: string;
+      /** Severity */
+      severity: string;
+      /** Urgency */
+      urgency: string;
     };
   };
   responses: never;
@@ -486,6 +557,29 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  api_routes_geocode_geocode_reverse: {
+    parameters: {
+      query: {
+        lat: number;
+        lng: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GeocodeSuggestionSchema'];
+        };
+      };
+    };
+  };
   api_routes_geocode_geocode_suggest: {
     parameters: {
       query: {

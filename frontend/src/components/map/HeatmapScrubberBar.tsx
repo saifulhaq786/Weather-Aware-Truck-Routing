@@ -8,11 +8,16 @@ import { formatSliderTimestamp } from '../../utils/formatters';
 interface HeatmapScrubberBarProps {
   engineRef: React.RefObject<HeatmapEngineState | null>;
   mapRef: React.RefObject<MapLibreMap | null>;
+  embedded?: boolean;
 }
 
 const SPEEDS: Array<1 | 2 | 4> = [1, 2, 4];
 
-export function HeatmapScrubberBar({ engineRef, mapRef }: HeatmapScrubberBarProps) {
+export function HeatmapScrubberBar({
+  engineRef,
+  mapRef,
+  embedded = false,
+}: HeatmapScrubberBarProps) {
   const analysis = useTripStore((s) => s.analysis);
   const heatmapMetric = useTripStore((s) => s.heatmapMetric);
   const isPlaying = useTripStore((s) => s.isPlaying);
@@ -111,7 +116,11 @@ export function HeatmapScrubberBar({ engineRef, mapRef }: HeatmapScrubberBarProp
   return (
     <div
       data-testid="heatmap-scrubber-bar"
-      className="glass-surface pointer-events-auto flex w-[min(94vw,38rem)] flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 shadow-xl"
+      className={
+        embedded
+          ? 'flex w-full flex-col gap-1.5 pt-2'
+          : 'glass-surface pointer-events-auto flex w-[min(94vw,38rem)] flex-col gap-1.5 rounded-2xl px-3.5 py-2.5 shadow-xl'
+      }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">

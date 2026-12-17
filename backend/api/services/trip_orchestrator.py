@@ -25,7 +25,7 @@ from domain.models import (
     RouteStep,
 )
 from domain.risk_engine import evaluate_route, recommend_routes
-from domain.timezones import parse_departure_datetime
+from domain.timezones import parse_departure_datetime, resolve_timezone
 from domain.weather_interp import build_adaptive_weather_grid
 from providers.base import GeocodingSuggestion, ProviderError
 from providers.geocoding.geoapify import GeoapifyGeocodingProvider
@@ -41,7 +41,7 @@ from providers.weather.open_meteo import OpenMeteoWeatherProvider
 
 GEOCODE_TTL_SECONDS = 24 * 3600
 ROUTE_TTL_SECONDS = 6 * 3600
-WEATHER_TTL_SECONDS = 30 * 60
+WEATHER_TTL_SECONDS = 10 * 60
 WEATHER_STALE_TTL_SECONDS = 3 * 3600
 
 geocoder_breaker = CircuitBreaker("geocoder")
@@ -127,6 +127,9 @@ def _serialize_weather_series(series: HourlyWeatherSeries) -> dict[str, Any]:
         "wind_semantics": series.wind_semantics,
         "precip_semantics": series.precip_semantics,
         "snow_source_type": series.snow_source_type,
+        "wind_direction_deg": list(series.wind_direction_deg),
+        "temperature_f": list(series.temperature_f),
+        "visibility_miles": list(series.visibility_miles),
     }
 
 
@@ -142,6 +145,9 @@ def _deserialize_weather_series(data: dict[str, Any]) -> HourlyWeatherSeries:
         wind_semantics=data.get("wind_semantics", "instantaneous"),
         precip_semantics=data.get("precip_semantics", "preceding_hour_sum"),
         snow_source_type=data.get("snow_source_type", "direct_depth"),
+        wind_direction_deg=tuple(float(x) for x in data.get("wind_direction_deg", ())),
+        temperature_f=tuple(float(x) for x in data.get("temperature_f", ())),
+        visibility_miles=tuple(float(x) for x in data.get("visibility_miles", ())),
     )
 
 
@@ -242,6 +248,52 @@ async def suggest_places(query: str, limit: int = 5) -> tuple[str, list[Geocodin
     return await get_singleflight().do(cache_key, _fetch)
 
 
+async def reverse_place(lat: float, lng: float) -> GeocodingSuggestion:
+    """Reverse-geocode map clicks or browser GPS coordinates into place label + IANA TZ."""
+    cache_key = f"geo_rev:v1:{lat:.4f}:{lng:.4f}"
+    cache = get_cache()
+    cached = await cache.get_json(cache_key)
+    if isinstance(cached, dict) and "label" in cached:
+        return GeocodingSuggestion(**cached)
+
+    async def _fetch() -> GeocodingSuggestion:
+        geoapify = GeoapifyGeocodingProvider()
+        photon = PhotonGeocodingProvider()
+
+        result: GeocodingSuggestion | None = None
+        if geoapify.is_configured:
+            result = await geoapify.reverse(lat, lng)
+        if result is None:
+            result = await photon.reverse(lat, lng)
+        if result is None:
+            result = GeocodingSuggestion(
+                label=f"{lat:.4f}, {lng:.4f}",
+                city="",
+                state="",
+                state_code="",
+                lat=lat,
+                lng=lng,
+                timezone_iana=resolve_timezone(lat, lng).key,
+            )
+
+        await cache.set_json(
+            cache_key,
+            {
+                "label": result.label,
+                "city": result.city,
+                "state": result.state,
+                "state_code": result.state_code,
+                "lat": result.lat,
+                "lng": result.lng,
+                "timezone_iana": result.timezone_iana,
+            },
+            GEOCODE_TTL_SECONDS,
+        )
+        return result
+
+    return await get_singleflight().do(cache_key, _fetch)
+
+
 async def _fetch_3_routes_with_fallbacks(
     origin_lat: float,
     origin_lng: float,
@@ -249,6 +301,7 @@ async def _fetch_3_routes_with_fallbacks(
     dest_lng: float,
     departure_utc: datetime,
     load_weight_lbs: float,
+    force_refresh: bool = False,
 ) -> tuple[str, list[RawRouteData], bool]:
     """Retrieve and cache up to 3 genuinely distinct routes using primary/fallback + detours."""
     cache = get_cache()
@@ -259,22 +312,24 @@ async def _fetch_3_routes_with_fallbacks(
         f"{dest_lat:.4f},{dest_lng:.4f}:{dep_hour}:{weight_bucket}"
     )
 
-    cached = await cache.get_json(rt_key)
-    if isinstance(cached, dict) and isinstance(cached.get("routes"), list):
-        return (
-            str(cached.get("provider", "tomtom")),
-            [_deserialize_raw_route(r) for r in cached["routes"]],
-            True,
-        )
-
-    async def _fetch() -> tuple[str, list[RawRouteData], bool]:
-        again = await cache.get_json(rt_key)
-        if isinstance(again, dict) and isinstance(again.get("routes"), list):
+    if not force_refresh:
+        cached = await cache.get_json(rt_key)
+        if isinstance(cached, dict) and isinstance(cached.get("routes"), list):
             return (
-                str(again.get("provider", "tomtom")),
-                [_deserialize_raw_route(r) for r in again["routes"]],
+                str(cached.get("provider", "tomtom")),
+                [_deserialize_raw_route(r) for r in cached["routes"]],
                 True,
             )
+
+    async def _fetch() -> tuple[str, list[RawRouteData], bool]:
+        if not force_refresh:
+            again = await cache.get_json(rt_key)
+            if isinstance(again, dict) and isinstance(again.get("routes"), list):
+                return (
+                    str(again.get("provider", "tomtom")),
+                    [_deserialize_raw_route(r) for r in again["routes"]],
+                    True,
+                )
 
         tomtom = TomTomRoutingProvider()
         here = HereRoutingProvider()
@@ -383,21 +438,23 @@ async def _fetch_weather_grid_with_cache(
     nodes: list[tuple[float, float]],
     grid_deg: float,
     forecast_days: int,
+    force_refresh: bool = False,
 ) -> tuple[str, list[HourlyWeatherSeries], int]:
-    """Fetch hourly weather for snapped nodes using 30m Redis cache + NWS/stale fallback."""
+    """Fetch hourly weather for snapped nodes using 10m Redis cache + NWS/stale fallback."""
     cache = get_cache()
     now_utc = datetime.now(UTC)
-    half_hour_bucket = f"{now_utc.strftime('%Y%m%d%H')}{'30' if now_utc.minute >= 30 else '00'}"
+    ten_min = (now_utc.minute // 10) * 10
+    bucket_tag = f"{now_utc.strftime('%Y%m%d%H')}{ten_min:02d}"
 
     fresh_keys = [
-        f"wx:v1:{grid_deg:.2f}:{lat:.3f},{lng:.3f}:{half_hour_bucket}:d{forecast_days}"
+        f"wx:v2:{grid_deg:.2f}:{lat:.3f},{lng:.3f}:{bucket_tag}:d{forecast_days}"
         for lat, lng in nodes
     ]
     stale_keys = [
-        f"wx_stale:v1:{grid_deg:.2f}:{lat:.3f},{lng:.3f}:d{forecast_days}" for lat, lng in nodes
+        f"wx_stale:v2:{grid_deg:.2f}:{lat:.3f},{lng:.3f}:d{forecast_days}" for lat, lng in nodes
     ]
 
-    cached_map = await cache.mget_json(fresh_keys)
+    cached_map = {} if force_refresh else await cache.mget_json(fresh_keys)
     series_by_idx: dict[int, HourlyWeatherSeries] = {}
     miss_indices: list[int] = []
 
@@ -492,6 +549,7 @@ async def analyze_trip(
     interval_miles: int,
     heatmap_width: int = 192,
     heatmap_height: int = 128,
+    force_refresh: bool = False,
 ) -> dict[str, Any]:
     """Execute end-to-end weather-aware route analysis and return serialized API payload."""
     started = time.perf_counter()
@@ -505,7 +563,13 @@ async def analyze_trip(
     )
 
     routing_provider, raw_routes, route_cache_hit = await _fetch_3_routes_with_fallbacks(
-        origin_lat, origin_lng, dest_lat, dest_lng, dep_utc, load_weight_lbs
+        origin_lat,
+        origin_lng,
+        dest_lat,
+        dest_lng,
+        dep_utc,
+        load_weight_lbs,
+        force_refresh=force_refresh,
     )
 
     # Calculate required Open-Meteo forecast_days dynamically (covering longest ETA + 24h advisory buffer).
@@ -518,8 +582,14 @@ async def analyze_trip(
 
     probe_coords = _build_corridor_probe_points(raw_routes)
     grid_deg, grid_nodes = build_adaptive_weather_grid(probe_coords, forecast_days=forecast_days)
-    weather_source, grid_series, wx_cache_hits = await _fetch_weather_grid_with_cache(
-        grid_nodes, grid_deg, forecast_days
+    alert_probes = resample_route_points(raw_routes[0].coords, 6) if raw_routes else []
+    nws_alerts_provider = NwsWeatherProvider(cache=get_cache())
+
+    (weather_source, grid_series, wx_cache_hits), active_alerts = await asyncio.gather(
+        _fetch_weather_grid_with_cache(
+            grid_nodes, grid_deg, forecast_days, force_refresh=force_refresh
+        ),
+        nws_alerts_provider.fetch_active_alerts(alert_probes),
     )
 
     # Ensure distinct, descriptive labels across routes
@@ -580,6 +650,8 @@ async def analyze_trip(
             },
             "compute_ms": compute_ms,
             "forecast_truncated": forecast_truncated,
+            "weather_observed_at_utc": datetime.now(UTC),
+            "active_alerts_count": len(active_alerts),
         },
         "origin": {"label": origin_label, "lat": origin_lat, "lng": origin_lng},
         "destination": {"label": dest_label, "lat": dest_lat, "lng": dest_lng},
@@ -605,6 +677,7 @@ async def analyze_trip(
             else None
         ),
         "warnings": list(recommendation.warnings),
+        "active_alerts": active_alerts,
         "routes": [
             {
                 "route_id": r.route_id,
@@ -657,6 +730,13 @@ async def analyze_trip(
                         "final_risk": cp.final_risk.code,
                         "load_escalated": cp.load_escalated,
                         "dominant_hazard": cp.dominant_hazard,
+                        "wind_direction_deg": cp.weather.wind_direction_deg,
+                        "wind_compass": cp.weather.wind_compass,
+                        "route_bearing_deg": cp.route_bearing_deg,
+                        "crosswind_mph": cp.crosswind_mph,
+                        "temperature_f": cp.weather.temperature_f,
+                        "visibility_miles": cp.weather.visibility_miles,
+                        "freezing_precip_risk": cp.freezing_precip_risk,
                         "triggered_rules": [
                             {
                                 "code": tr.code,

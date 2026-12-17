@@ -317,3 +317,57 @@ async def test_here_and_osrm_adapters_decode_routes() -> None:
     )
     assert len(osrm_routes) == 1
     assert osrm_routes[0].summary_name == "I-80 W"
+
+
+@respx.mock
+async def test_nws_active_alerts_and_photon_reverse() -> None:
+    respx.get("https://api.weather.gov/alerts/active").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "features": [
+                    {
+                        "id": "urn:oid:test-alert-1",
+                        "properties": {
+                            "id": "urn:oid:test-alert-1",
+                            "event": "High Wind Warning",
+                            "severity": "Severe",
+                            "urgency": "Immediate",
+                            "headline": "High Wind Warning for Southern Wyoming",
+                            "areaDesc": "Carbon; Albany",
+                            "expires": "2026-12-18T00:00:00Z",
+                        },
+                    }
+                ]
+            },
+        )
+    )
+    nws = NwsWeatherProvider(cache=ResilientCache(redis_url=""))
+    alerts = await nws.fetch_active_alerts([(41.7, -107.2), (41.3, -105.6)])
+    assert len(alerts) == 1
+    assert alerts[0]["event"] == "High Wind Warning"
+
+    respx.get("https://photon.komoot.io/reverse").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "features": [
+                    {
+                        "geometry": {"coordinates": [-87.6298, 41.8781]},
+                        "properties": {
+                            "name": "Chicago",
+                            "city": "Chicago",
+                            "state": "Illinois",
+                            "country": "United States",
+                            "countrycode": "US",
+                        },
+                    }
+                ]
+            },
+        )
+    )
+    photon = PhotonGeocodingProvider()
+    hit = await photon.reverse(41.8781, -87.6298)
+    assert hit is not None
+    assert "Chicago" in hit.label
+    assert hit.timezone_iana == "America/Chicago"

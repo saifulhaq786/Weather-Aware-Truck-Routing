@@ -1,5 +1,5 @@
-import { type MouseEvent, useEffect, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Edit3, Truck } from 'lucide-react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ChevronDown, ChevronUp, Edit3, History, Truck } from 'lucide-react';
 import { pingHealthWarmup } from '../../api/trips';
 import { useTripStore } from '../../store/useTripStore';
 import { TripInputForm } from '../input/TripInputForm';
@@ -41,12 +41,30 @@ export function CommandCenterLayout({ onNavigateHome }: CommandCenterLayoutProps
   const loadWeightLbs = useTripStore((s) => s.loadWeightLbs);
   const intervalMiles = useTripStore((s) => s.intervalMiles);
   const error = useTripStore((s) => s.error);
+  const isLoading = useTripStore((s) => s.isLoading);
+  const hasUrlHydratedTrip = useTripStore((s) => s.hasUrlHydratedTrip);
+  const recentTrips = useTripStore((s) => s.recentTrips);
   const clearError = useTripStore((s) => s.clearError);
   const runAnalysis = useTripStore((s) => s.runAnalysis);
+  const loadRecentTrip = useTripStore((s) => s.loadRecentTrip);
   const syncSystemTheme = useTripStore((s) => s.syncSystemTheme);
 
   const [formCollapsed, setFormCollapsed] = useState(false);
   const [mobileSnap, setMobileSnap] = useState<MobileSnap>('half');
+  const hydratedRunStartedRef = useRef(false);
+
+  useEffect(() => {
+    if (
+      hasUrlHydratedTrip &&
+      !hydratedRunStartedRef.current &&
+      origin &&
+      destination &&
+      !analysis
+    ) {
+      hydratedRunStartedRef.current = true;
+      void runAnalysis();
+    }
+  }, [hasUrlHydratedTrip, origin, destination, analysis, runAnalysis]);
 
   useEffect(() => {
     pingHealthWarmup();
@@ -174,6 +192,37 @@ export function CommandCenterLayout({ onNavigateHome }: CommandCenterLayoutProps
 
             <RouteCardList />
 
+            {!analysis && recentTrips.length > 0 && (
+              <div
+                data-testid="recent-trips-list"
+                className="glass-surface rounded-2xl p-3.5 shadow-sm"
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-[#0369a1] uppercase dark:text-cyan-300">
+                  <History aria-hidden="true" className="h-3.5 w-3.5" />
+                  Recent Corridors
+                </div>
+                <div className="mt-2 flex flex-col gap-1.5">
+                  {recentTrips.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => void loadRecentTrip(item)}
+                      className="flex min-h-10 flex-col items-start rounded-xl border border-sky-100 bg-white/85 px-3 py-1.5 text-left transition hover:border-cyan-500/70 hover:bg-sky-50/90 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-cyan-500"
+                    >
+                      <span className="w-full truncate text-xs font-bold text-[#0f2537] dark:text-slate-100">
+                        {item.origin.label.split(',')[0]} → {item.destination.label.split(',')[0]}
+                      </span>
+                      <span className="font-mono-num text-[11px] text-[#47647a] dark:text-slate-400">
+                        {(item.loadWeightLbs / 1000).toFixed(0)}k lb · {item.intervalMiles} mi
+                        spacing
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {!analysis && showDemoPresets && <GoldenPresetsBar compact />}
           </div>
 
@@ -254,9 +303,36 @@ export function CommandCenterLayout({ onNavigateHome }: CommandCenterLayoutProps
               />
             )}
             <RouteCardList />
-            {mobileSnap === 'full' && (
+            {(!analysis || mobileSnap === 'full') && (
               <>
                 <TripInputForm onSubmitted={() => setMobileSnap('half')} />
+                {!analysis && recentTrips.length > 0 && (
+                  <div className="glass-surface rounded-2xl p-3 shadow-sm">
+                    <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-[#0369a1] uppercase dark:text-cyan-300">
+                      <History aria-hidden="true" className="h-3.5 w-3.5" />
+                      Recent Corridors
+                    </div>
+                    <div className="mt-2 flex flex-col gap-1.5">
+                      {recentTrips.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => void loadRecentTrip(item)}
+                          className="flex min-h-10 flex-col items-start rounded-xl border border-sky-100 bg-white/85 px-3 py-1.5 text-left transition hover:border-cyan-500/70 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-950/60"
+                        >
+                          <span className="w-full truncate text-xs font-bold text-[#0f2537] dark:text-slate-100">
+                            {item.origin.label.split(',')[0]} →{' '}
+                            {item.destination.label.split(',')[0]}
+                          </span>
+                          <span className="font-mono-num text-[11px] text-[#47647a] dark:text-slate-400">
+                            {(item.loadWeightLbs / 1000).toFixed(0)}k lb · {item.intervalMiles} mi
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {!analysis && showDemoPresets && <GoldenPresetsBar compact />}
               </>
             )}

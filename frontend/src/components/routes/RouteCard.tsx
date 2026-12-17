@@ -1,4 +1,5 @@
-import { AlertTriangle, CheckCircle2, Clock, ShieldAlert } from 'lucide-react';
+import { useMemo } from 'react';
+import { AlertTriangle, CheckCircle2, Clock, ShieldAlert, Snowflake, Wind } from 'lucide-react';
 import type { DepartureAdvisory, RouteOption } from '../../api/types';
 import { formatDurationSeconds, formatLocalIsoTimestamp } from '../../utils/formatters';
 import { RiskBreakdownBar } from './RiskBreakdownBar';
@@ -20,6 +21,25 @@ export function RouteCard({
   onHover,
   onApplyAdvisory,
 }: RouteCardProps) {
+  const telemetrySummary = useMemo(() => {
+    if (route.checkpoints.length === 0) return null;
+    let peakWind = 0;
+    let peakGust = 0;
+    let peakCrosswind = 0;
+    let peakSnow = 0;
+    let peakRain = 0;
+    let freezeCount = 0;
+    for (const cp of route.checkpoints) {
+      if (cp.wind_mph > peakWind) peakWind = cp.wind_mph;
+      if (cp.wind_gust_mph > peakGust) peakGust = cp.wind_gust_mph;
+      if ((cp.crosswind_mph ?? 0) > peakCrosswind) peakCrosswind = cp.crosswind_mph ?? 0;
+      if (cp.snow_in_hr > peakSnow) peakSnow = cp.snow_in_hr;
+      if (cp.rain_in_hr > peakRain) peakRain = cp.rain_in_hr;
+      if (cp.freezing_precip_risk) freezeCount += 1;
+    }
+    return { peakWind, peakGust, peakCrosswind, peakSnow, peakRain, freezeCount };
+  }, [route.checkpoints]);
+
   const showAdvisoryBanner =
     route.has_no_travel &&
     advisory &&
@@ -117,7 +137,45 @@ export function RouteCard({
           </div>
         </div>
 
-        <div className="mt-2.5">
+        {telemetrySummary && (
+          <div className="font-mono-num mt-2 flex flex-wrap items-center gap-1.5 text-[10px]">
+            <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 px-1.5 py-0.5 font-semibold text-[#0369a1] dark:text-cyan-300">
+              <Wind aria-hidden="true" className="h-2.5 w-2.5" />
+              Peak {telemetrySummary.peakWind.toFixed(0)} / Gust{' '}
+              {telemetrySummary.peakGust.toFixed(0)} mph
+            </span>
+            {telemetrySummary.peakCrosswind > 0 && (
+              <span
+                className={`rounded-md px-1.5 py-0.5 font-semibold ${
+                  telemetrySummary.peakCrosswind >= 25
+                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    : 'bg-slate-200/70 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                XW {telemetrySummary.peakCrosswind.toFixed(0)} mph
+              </span>
+            )}
+            {telemetrySummary.peakSnow >= 0.05 ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/10 px-1.5 py-0.5 font-semibold text-indigo-700 dark:text-indigo-300">
+                <Snowflake aria-hidden="true" className="h-2.5 w-2.5" />
+                {telemetrySummary.peakSnow.toFixed(2)} in/h snow
+              </span>
+            ) : (
+              telemetrySummary.peakRain >= 0.02 && (
+                <span className="rounded-md bg-sky-500/10 px-1.5 py-0.5 font-semibold text-sky-800 dark:text-sky-300">
+                  {telemetrySummary.peakRain.toFixed(2)} in/h rain
+                </span>
+              )
+            )}
+            {telemetrySummary.freezeCount > 0 && (
+              <span className="rounded-md bg-cyan-500/15 px-1.5 py-0.5 font-semibold text-cyan-800 dark:text-cyan-300">
+                {telemetrySummary.freezeCount} icing pt
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="mt-2">
           <RiskBreakdownBar
             breakdown={route.risk_breakdown}
             totalDistanceMiles={route.total_distance_miles}

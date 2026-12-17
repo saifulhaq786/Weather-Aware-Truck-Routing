@@ -43,6 +43,13 @@ function buildMockTripResponse(checkpointCountPerRoute = 18) {
       timezone_abbr: 'MST',
       wind_mph: hasNoTravel && idx === 3 ? 47.2 : 18.0,
       wind_gust_mph: 56.0,
+      wind_direction_deg: 295,
+      wind_compass: 'WNW',
+      route_bearing_deg: 272,
+      crosswind_mph: hasNoTravel && idx === 3 ? 38.5 : 10.5,
+      temperature_f: idx === 5 ? 27.0 : 37.0,
+      visibility_miles: 8.5,
+      freezing_precip_risk: idx === 5,
       rain_in_hr: 0.0,
       snow_in_hr: idx === 5 ? 2.4 : 0.0,
       weather_status: 'ok',
@@ -76,6 +83,8 @@ function buildMockTripResponse(checkpointCountPerRoute = 18) {
       cache_hits: { route: false, weather_nodes: 0 },
       compute_ms: 420,
       forecast_truncated: false,
+      weather_observed_at_utc: '2026-12-15T15:00:00Z',
+      active_alerts_count: 1,
     },
     origin: { label: 'Cheyenne, WY', lat: 41.139981, lng: -104.820246 },
     destination: { label: 'Salt Lake City, UT', lat: 40.760779, lng: -111.891047 },
@@ -98,6 +107,15 @@ function buildMockTripResponse(checkpointCountPerRoute = 18) {
       reason: 'Delaying departure by +4h clears high winds along I-80 W.',
     },
     warnings: [],
+    active_alerts: [
+      {
+        event: 'High Wind Warning',
+        severity: 'Severe',
+        headline: 'Gusts over 55 mph along mountain corridor',
+        area_desc: 'Southern Wyoming',
+        expires_utc: '2026-12-16T06:00:00Z',
+      },
+    ],
     routes: [
       {
         route_id: 'route_2',
@@ -248,6 +266,40 @@ test('GS-1 route recommendation, 60fps heatmap scrub, layer switches, and zero-D
   await page.route('**/api/v1/health/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' })
   );
+  await page.route('**/api/v1/geocode/suggest/**', (route) => {
+    const url = new URL(route.request().url());
+    const q = (url.searchParams.get('q') ?? '').toLowerCase();
+    const isDest = q.includes('dallas');
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        query: q,
+        provider: 'geoapify',
+        suggestions: [
+          isDest
+            ? {
+                label: 'Dallas, TX, United States',
+                city: 'Dallas',
+                state: 'Texas',
+                state_code: 'TX',
+                lat: 32.7767,
+                lng: -96.797,
+                timezone_iana: 'America/Chicago',
+              }
+            : {
+                label: 'Chicago, IL, United States',
+                city: 'Chicago',
+                state: 'Illinois',
+                state_code: 'IL',
+                lat: 41.8781,
+                lng: -87.6298,
+                timezone_iana: 'America/Chicago',
+              },
+        ],
+      }),
+    });
+  });
   await page.route('**/api/v1/trips/analyze/', (route) =>
     route.fulfill({
       status: 200,
@@ -279,11 +331,23 @@ test('GS-1 route recommendation, 60fps heatmap scrub, layer switches, and zero-D
 
   await page.getByTestId('hero-launch-dashboard-cta').click();
   await expect(page).toHaveURL(/\/dashboard$/);
+
+  // Enter ANY arbitrary city pair without needing predefined defaults
+  await page.locator('#trip-origin').fill('Chicago, IL');
+  await page.locator('#trip-destination').fill('Dallas, TX');
   await page.getByTestId('analyze-routes-btn').click();
 
   await expect(page.getByTestId('route-card-list')).toBeVisible();
+  await expect(page.getByTestId('nws-alerts-banner')).toContainText('High Wind Warning');
   await expect(page.getByTestId('route-card-route_2')).toContainText('RECOMMENDED');
   await expect(page.getByTestId('route-card-route_1')).toContainText('NO TRAVEL TRIGGERED');
+
+  // Verify interactive Wind & Load Profile and Hazard Windows deck tabs
+  await page.getByTestId('deck-tab-profile').click();
+  await expect(page.getByTestId('wind-profile-panel')).toBeVisible();
+  await page.getByTestId('deck-tab-segments').click();
+  await expect(page.getByTestId('hazard-windows-panel')).toBeVisible();
+  await page.getByTestId('deck-tab-heatmap').click();
 
   // Assert zero DOM checkpoint markers even with 900 total checkpoints (only Origin A + Dest B)
   const domMarkers = await page.locator('.maplibregl-marker').count();
@@ -322,6 +386,40 @@ test('landing corridor preset launches dashboard analysis cleanly', async ({ pag
   await page.route('**/api/v1/health/', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' })
   );
+  await page.route('**/api/v1/geocode/suggest/**', (route) => {
+    const url = new URL(route.request().url());
+    const q = (url.searchParams.get('q') ?? '').toLowerCase();
+    const isDest = q.includes('dallas');
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        query: q,
+        provider: 'geoapify',
+        suggestions: [
+          isDest
+            ? {
+                label: 'Dallas, TX, United States',
+                city: 'Dallas',
+                state: 'Texas',
+                state_code: 'TX',
+                lat: 32.7767,
+                lng: -96.797,
+                timezone_iana: 'America/Chicago',
+              }
+            : {
+                label: 'Chicago, IL, United States',
+                city: 'Chicago',
+                state: 'Illinois',
+                state_code: 'IL',
+                lat: 41.8781,
+                lng: -87.6298,
+                timezone_iana: 'America/Chicago',
+              },
+        ],
+      }),
+    });
+  });
   await page.route('**/api/v1/trips/analyze/', (route) =>
     route.fulfill({
       status: 200,
@@ -339,7 +437,7 @@ test('landing corridor preset launches dashboard analysis cleanly', async ({ pag
 
   await page.goto('/');
   await page.getByTestId('landing-preset-gs1-i80-wind').click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page).toHaveURL(/\/dashboard/);
   await expect(page.getByTestId('route-card-list')).toBeVisible({ timeout: 15_000 });
 });
 

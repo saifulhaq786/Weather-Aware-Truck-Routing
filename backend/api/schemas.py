@@ -64,6 +64,7 @@ class TripAnalyzeRequestSchema(Schema):
     interval_miles: SamplingInterval = 25
     heatmap_width: int = Field(default=192, ge=64, le=256)
     heatmap_height: int = Field(default=128, ge=64, le=192)
+    force_refresh: bool = False
 
     @field_validator("interval_miles")
     @classmethod
@@ -112,6 +113,13 @@ class CheckpointSchema(Schema):
     load_escalated: bool
     dominant_hazard: HazardType
     triggered_rules: list[TriggeredRuleSchema]
+    wind_direction_deg: float | None = None
+    wind_compass: str | None = None
+    route_bearing_deg: float | None = None
+    crosswind_mph: float | None = None
+    temperature_f: float | None = None
+    visibility_miles: float | None = None
+    freezing_precip_risk: bool = False
 
 
 class RiskBreakdownSchema(Schema):
@@ -207,6 +215,16 @@ class CacheHitsSchema(Schema):
     weather_nodes: int
 
 
+class WeatherAlertSchema(Schema):
+    id: str
+    event: str
+    severity: str
+    urgency: str
+    headline: str
+    area_desc: str
+    expires_utc: str | None = None
+
+
 class TripMetaSchema(Schema):
     routing_provider: str
     weather_source: str
@@ -215,6 +233,8 @@ class TripMetaSchema(Schema):
     cache_hits: CacheHitsSchema
     compute_ms: int
     forecast_truncated: bool
+    weather_observed_at_utc: datetime
+    active_alerts_count: int = 0
 
 
 class TripAnalyzeResponseSchema(Schema):
@@ -233,6 +253,7 @@ class TripAnalyzeResponseSchema(Schema):
     recommendation_rationale: str
     departure_advisory: DepartureAdvisorySchema | None = None
     warnings: list[str]
+    active_alerts: list[WeatherAlertSchema] = Field(default_factory=list)
     routes: list[RouteOptionSchema]
     heatmap: HeatmapPayloadSchema
 

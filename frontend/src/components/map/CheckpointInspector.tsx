@@ -1,5 +1,15 @@
 import { useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Clock, ShieldAlert, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Eye,
+  Navigation2,
+  ShieldAlert,
+  Snowflake,
+  Thermometer,
+  X,
+} from 'lucide-react';
 import { useTripStore } from '../../store/useTripStore';
 import { formatLocalIsoTimestamp, formatOffsetHours } from '../../utils/formatters';
 
@@ -131,18 +141,70 @@ export function CheckpointInspector() {
       <div className="font-mono-num mt-2.5 grid grid-cols-3 gap-2 text-xs">
         <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
           <div className="text-[10px] uppercase opacity-65">Wind</div>
-          <div className="font-bold">{cp.wind_mph.toFixed(1)} mph</div>
-          <div className="text-[10px] opacity-65">Gust {cp.wind_gust_mph.toFixed(0)}</div>
+          <div className="font-bold">
+            {cp.wind_mph.toFixed(1)} mph{' '}
+            {cp.wind_compass && (
+              <span className="text-[10px] font-semibold">({cp.wind_compass})</span>
+            )}
+          </div>
+          <div className="text-[10px] opacity-65">
+            Gust {cp.wind_gust_mph.toFixed(0)}
+            {cp.crosswind_mph != null ? ` · XW ${cp.crosswind_mph.toFixed(0)}` : ''}
+          </div>
         </div>
         <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
           <div className="text-[10px] uppercase opacity-65">Rain</div>
           <div className="font-bold">{cp.rain_in_hr.toFixed(2)} in/hr</div>
+          {cp.visibility_miles != null && (
+            <div className="mt-0.5 flex items-center gap-1 text-[10px] opacity-70">
+              <Eye aria-hidden="true" className="h-2.5 w-2.5" />
+              {cp.visibility_miles.toFixed(1)} mi vis
+            </div>
+          )}
         </div>
         <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-          <div className="text-[10px] uppercase opacity-65">Snow</div>
+          <div className="text-[10px] uppercase opacity-65">Snow / Temp</div>
           <div className="font-bold">{cp.snow_in_hr.toFixed(2)} in/hr</div>
+          {cp.temperature_f != null && (
+            <div className="mt-0.5 flex items-center gap-1 text-[10px] opacity-75">
+              <Thermometer aria-hidden="true" className="h-2.5 w-2.5" />
+              {cp.temperature_f.toFixed(0)}°F
+            </div>
+          )}
         </div>
       </div>
+
+      {(cp.crosswind_mph != null || cp.route_bearing_deg != null || cp.freezing_precip_risk) && (
+        <div className="font-mono-num mt-2 flex flex-wrap items-center gap-1.5 text-[10px]">
+          {cp.route_bearing_deg != null && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <Navigation2
+                aria-hidden="true"
+                className="h-2.5 w-2.5"
+                style={{ transform: `rotate(${cp.route_bearing_deg}deg)` }}
+              />
+              Hdg {Math.round(cp.route_bearing_deg)}°
+            </span>
+          )}
+          {cp.crosswind_mph != null && (
+            <span
+              className={`rounded-md px-2 py-0.5 font-semibold ${
+                cp.crosswind_mph >= 25
+                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                  : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              Crosswind {cp.crosswind_mph.toFixed(1)} mph
+            </span>
+          )}
+          {cp.freezing_precip_risk && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-cyan-500/15 px-2 py-0.5 font-semibold text-cyan-800 dark:text-cyan-300">
+              <Snowflake aria-hidden="true" className="h-2.5 w-2.5" />
+              Freeze / Road Icing
+            </span>
+          )}
+        </div>
+      )}
 
       {cp.triggered_rules.length > 0 && (
         <ul className="mt-2.5 flex flex-col gap-1 text-[11px]">

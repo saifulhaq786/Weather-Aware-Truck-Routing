@@ -17,7 +17,7 @@ export function GoldenPresetsBar({ compact = false }: GoldenPresetsBarProps) {
     <div className={`glass-surface rounded-2xl p-3.5 shadow-lg ${compact ? 'w-full' : 'max-w-md'}`}>
       <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-[#0369a1] uppercase dark:text-cyan-300">
         <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-[#0096c7] dark:text-cyan-400" />
-        Quick Global &amp; US Corridors
+        {compact ? 'Sample Storm Corridors' : 'Quick Global & US Corridors'}
       </div>
       <div className="mt-2.5 flex flex-col gap-1.5">
         {GOLDEN_PRESETS.map((preset) => (

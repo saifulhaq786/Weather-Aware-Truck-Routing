@@ -1,17 +1,146 @@
 import { create } from 'zustand';
+import { reverseGeocodeCoords } from '../api/geocode';
 import { analyzeTripRoutes } from '../api/trips';
 import {
   ApiClientError,
   type BasemapStyle,
+  type DepartureMode,
   type HeatmapMetric,
+  type MapPickTarget,
   type MapProjectionMode,
   type PlaceSelection,
+  type RecentTripItem,
   type ResolvedTheme,
   type SamplingInterval,
   type ThemePreference,
   type TripAnalyzeResponse,
 } from '../api/types';
 import { formatUtcForDatetimeLocal, getNextRoundedHourLocalValue } from '../utils/formatters';
+
+export type AnalyticsDeckTab = 'heatmap' | 'profile' | 'segments';
+
+const RECENT_TRIPS_KEY = 'spotter-recent-trips';
+
+function loadRecentTrips(): RecentTripItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_TRIPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, 5) as RecentTripItem[];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentTrips(items: RecentTripItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(RECENT_TRIPS_KEY, JSON.stringify(items.slice(0, 5)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+interface HydratedUrlTrip {
+  origin: PlaceSelection;
+  destination: PlaceSelection;
+  loadWeightLbs: number;
+  intervalMiles: SamplingInterval;
+  departureMode: DepartureMode;
+  departureLocal?: string;
+}
+
+function parseTripFromUrl(): HydratedUrlTrip | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const p = new URLSearchParams(window.location.search);
+    const fLatRaw = p.get('from_lat');
+    const fLngRaw = p.get('from_lng');
+    const tLatRaw = p.get('to_lat');
+    const tLngRaw = p.get('to_lng');
+    if (!fLatRaw || !fLngRaw || !tLatRaw || !tLngRaw) {
+      return null;
+    }
+    const fLat = Number(fLatRaw);
+    const fLng = Number(fLngRaw);
+    const tLat = Number(tLatRaw);
+    const tLng = Number(tLngRaw);
+    if (
+      !Number.isFinite(fLat) ||
+      !Number.isFinite(fLng) ||
+      !Number.isFinite(tLat) ||
+      !Number.isFinite(tLng) ||
+      Math.abs(fLat) > 90 ||
+      Math.abs(tLat) > 90 ||
+      Math.abs(fLng) > 180 ||
+      Math.abs(tLng) > 180
+    ) {
+      return null;
+    }
+    const rawIntervalStr = p.get('interval');
+    const rawInterval = rawIntervalStr ? Number(rawIntervalStr) : NaN;
+    const intervalMiles: SamplingInterval =
+      rawInterval === 10 || rawInterval === 25 || rawInterval === 50 ? rawInterval : 25;
+    const rawWeightStr = p.get('weight');
+    const rawWeight = rawWeightStr ? Number(rawWeightStr) : NaN;
+    const loadWeightLbs =
+      Number.isFinite(rawWeight) && rawWeight >= 0 && rawWeight <= 120_000 ? rawWeight : 38_000;
+    const rawDep = p.get('dep');
+    const departureMode: DepartureMode = rawDep && rawDep !== 'now' ? 'scheduled' : 'live';
+    return {
+      origin: {
+        label: p.get('from') || `${fLat.toFixed(3)}, ${fLng.toFixed(3)}`,
+        lat: fLat,
+        lng: fLng,
+        timezone_iana: p.get('from_tz'),
+      },
+      destination: {
+        label: p.get('to') || `${tLat.toFixed(3)}, ${tLng.toFixed(3)}`,
+        lat: tLat,
+        lng: tLng,
+        timezone_iana: p.get('to_tz'),
+      },
+      loadWeightLbs,
+      intervalMiles,
+      departureMode,
+      departureLocal: departureMode === 'scheduled' && rawDep ? rawDep : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function syncUrlWithTrip(
+  origin: PlaceSelection,
+  destination: PlaceSelection,
+  loadWeightLbs: number,
+  intervalMiles: SamplingInterval,
+  departureMode: DepartureMode,
+  departureLocal: string
+): void {
+  if (typeof window === 'undefined') return;
+  if (!window.location.pathname.startsWith('/dashboard')) return;
+  try {
+    const params = new URLSearchParams({
+      from: origin.label,
+      from_lat: origin.lat.toFixed(5),
+      from_lng: origin.lng.toFixed(5),
+      to: destination.label,
+      to_lat: destination.lat.toFixed(5),
+      to_lng: destination.lng.toFixed(5),
+      weight: String(Math.round(loadWeightLbs)),
+      interval: String(intervalMiles),
+      dep: departureMode === 'live' ? 'now' : departureLocal,
+    });
+    if (origin.timezone_iana) params.set('from_tz', origin.timezone_iana);
+    if (destination.timezone_iana) params.set('to_tz', destination.timezone_iana);
+    window.history.replaceState(null, '', `/dashboard?${params.toString()}`);
+  } catch {
+    // ignore history errors
+  }
+}
 
 export interface GoldenPreset {
   id: string;
@@ -156,6 +285,7 @@ function applyThemeToMeta(pref: ThemePreference): void {
 interface TripState {
   origin: PlaceSelection | null;
   destination: PlaceSelection | null;
+  departureMode: DepartureMode;
   departureLocal: string;
   loadWeightLbs: number;
   intervalMiles: SamplingInterval;
@@ -163,6 +293,8 @@ interface TripState {
   analysis: TripAnalyzeResponse | null;
   isLoading: boolean;
   error: { code: string; message: string } | null;
+  hasUrlHydratedTrip: boolean;
+  recentTrips: RecentTripItem[];
 
   selectedRouteId: string | null;
   hoveredRouteId: string | null;
@@ -181,10 +313,13 @@ interface TripState {
   basemapStyle: BasemapStyle;
   mapProjection: MapProjectionMode;
   fitBoundsNonce: number;
+  mapPickTarget: MapPickTarget;
+  bottomDeckTab: AnalyticsDeckTab;
 
   setOrigin: (place: PlaceSelection | null) => void;
   setDestination: (place: PlaceSelection | null) => void;
   swapOriginDestination: () => void;
+  setDepartureMode: (mode: DepartureMode) => void;
   setDepartureLocal: (val: string) => void;
   setLoadWeightLbs: (val: number) => void;
   setIntervalMiles: (val: SamplingInterval) => void;
@@ -200,15 +335,21 @@ interface TripState {
   setSliderHour: (hour: number) => void;
   setIsPlaying: (playing: boolean) => void;
   setPlaybackSpeed: (speed: 1 | 2 | 4) => void;
+  setBottomDeckTab: (tab: AnalyticsDeckTab) => void;
 
   toggleTheme: () => void;
   setBasemapStyle: (style: BasemapStyle) => void;
   setMapProjection: (projection: MapProjectionMode) => void;
   triggerFitBounds: () => void;
+  setMapPickTarget: (target: MapPickTarget) => void;
+  pickLocationFromMap: (lat: number, lng: number) => Promise<void>;
   syncSystemTheme: () => void;
   clearError: () => void;
+  resetTrip: () => void;
+  loadRecentTrip: (item: RecentTripItem) => Promise<void>;
 
-  runAnalysis: (departureIsoOverride?: string) => Promise<void>;
+  runAnalysis: (departureIsoOverride?: string, forceRefresh?: boolean) => Promise<void>;
+  refreshLiveAnalysis: () => Promise<void>;
   applyGoldenPreset: (preset: GoldenPreset) => Promise<void>;
   applyDepartureAdvisory: () => Promise<void>;
 }
@@ -217,17 +358,21 @@ let activeController: AbortController | null = null;
 const initialPref: ThemePreference =
   typeof window !== 'undefined' ? getInitialThemePref() : 'light';
 const initialResolved = resolveTheme(initialPref);
+const initialUrlTrip = parseTripFromUrl();
 
 export const useTripStore = create<TripState>((set, get) => ({
-  origin: GOLDEN_PRESETS[0]!.origin,
-  destination: GOLDEN_PRESETS[0]!.destination,
-  departureLocal: getNextRoundedHourLocalValue(),
-  loadWeightLbs: 38_000,
-  intervalMiles: 25,
+  origin: initialUrlTrip?.origin ?? null,
+  destination: initialUrlTrip?.destination ?? null,
+  departureMode: initialUrlTrip?.departureMode ?? 'live',
+  departureLocal: initialUrlTrip?.departureLocal ?? getNextRoundedHourLocalValue(),
+  loadWeightLbs: initialUrlTrip?.loadWeightLbs ?? 38_000,
+  intervalMiles: initialUrlTrip?.intervalMiles ?? 25,
 
   analysis: null,
   isLoading: false,
   error: null,
+  hasUrlHydratedTrip: initialUrlTrip !== null,
+  recentTrips: loadRecentTrips(),
 
   selectedRouteId: null,
   hoveredRouteId: null,
@@ -246,6 +391,8 @@ export const useTripStore = create<TripState>((set, get) => ({
   basemapStyle: initialResolved === 'dark' ? 'dark' : 'liberty',
   mapProjection: 'mercator',
   fitBoundsNonce: 0,
+  mapPickTarget: null,
+  bottomDeckTab: 'heatmap',
 
   setOrigin: (origin) => set({ origin }),
   setDestination: (destination) => set({ destination }),
@@ -254,6 +401,7 @@ export const useTripStore = create<TripState>((set, get) => ({
       origin: s.destination,
       destination: s.origin,
     })),
+  setDepartureMode: (departureMode) => set({ departureMode }),
   setDepartureLocal: (departureLocal) => set({ departureLocal }),
   setLoadWeightLbs: (loadWeightLbs) => set({ loadWeightLbs }),
   setIntervalMiles: (intervalMiles) => set({ intervalMiles }),
@@ -269,6 +417,7 @@ export const useTripStore = create<TripState>((set, get) => ({
   setSliderHour: (hour) => set({ sliderHour: Math.max(0, Math.min(48, hour)) }),
   setIsPlaying: (isPlaying) => set({ isPlaying }),
   setPlaybackSpeed: (playbackSpeed) => set({ playbackSpeed }),
+  setBottomDeckTab: (bottomDeckTab) => set({ bottomDeckTab }),
 
   setBasemapStyle: (basemapStyle) =>
     set((s) => {
@@ -287,6 +436,35 @@ export const useTripStore = create<TripState>((set, get) => ({
     }),
   setMapProjection: (mapProjection) => set({ mapProjection }),
   triggerFitBounds: () => set((s) => ({ fitBoundsNonce: s.fitBoundsNonce + 1 })),
+  setMapPickTarget: (mapPickTarget) => set({ mapPickTarget }),
+
+  pickLocationFromMap: async (lat, lng) => {
+    const target = get().mapPickTarget;
+    if (!target) return;
+    const coordLabel = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    const immediate: PlaceSelection = { label: coordLabel, lat, lng, timezone_iana: null };
+    if (target === 'origin') {
+      set({ origin: immediate, mapPickTarget: null });
+    } else {
+      set({ destination: immediate, mapPickTarget: null });
+    }
+    try {
+      const resolved = await reverseGeocodeCoords(lat, lng);
+      const latest = target === 'origin' ? get().origin : get().destination;
+      if (latest && latest.lat === lat && latest.lng === lng) {
+        const place: PlaceSelection = {
+          label: resolved.label,
+          lat: resolved.lat,
+          lng: resolved.lng,
+          timezone_iana: resolved.timezone_iana,
+        };
+        if (target === 'origin') set({ origin: place });
+        else set({ destination: place });
+      }
+    } catch {
+      // keep clean coordinate selection if reverse geocoding is offline
+    }
+  },
 
   toggleTheme: () =>
     set((s) => {
@@ -304,8 +482,45 @@ export const useTripStore = create<TripState>((set, get) => ({
 
   clearError: () => set({ error: null }),
 
-  runAnalysis: async (departureIsoOverride?: string) => {
-    const { origin, destination, departureLocal, loadWeightLbs, intervalMiles } = get();
+  resetTrip: () => {
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard')) {
+      window.history.replaceState(null, '', '/dashboard');
+    }
+    set({
+      origin: null,
+      destination: null,
+      analysis: null,
+      error: null,
+      selectedRouteId: null,
+      selectedCheckpointIndex: null,
+      mapPickTarget: null,
+      hasUrlHydratedTrip: false,
+      departureMode: 'live',
+      bottomDeckTab: 'heatmap',
+    });
+  },
+
+  loadRecentTrip: async (item: RecentTripItem) => {
+    set({
+      origin: item.origin,
+      destination: item.destination,
+      loadWeightLbs: item.loadWeightLbs,
+      intervalMiles: item.intervalMiles,
+      departureMode: 'live',
+    });
+    await get().runAnalysis();
+  },
+
+  runAnalysis: async (departureIsoOverride?: string, forceRefresh = false) => {
+    const {
+      origin,
+      destination,
+      departureMode,
+      departureLocal,
+      loadWeightLbs,
+      intervalMiles,
+      recentTrips,
+    } = get();
     if (!origin || !destination) {
       set({ error: { code: 'VALIDATION_ERROR', message: 'Select valid origin and destination.' } });
       return;
@@ -315,27 +530,54 @@ export const useTripStore = create<TripState>((set, get) => ({
     activeController = new AbortController();
     set({ isLoading: true, error: null, isPlaying: false });
 
+    const depPayload = departureIsoOverride ?? (departureMode === 'live' ? 'now' : departureLocal);
+
     try {
       const result = await analyzeTripRoutes(
         {
           origin: { label: origin.label, lat: origin.lat, lng: origin.lng },
           destination: { label: destination.label, lat: destination.lat, lng: destination.lng },
-          // Send naive local string when typed in origin's picker so backend resolves origin IANA TZ + DST
-          departure_utc: departureIsoOverride ?? departureLocal,
+          departure_utc: depPayload,
           load_weight_lbs: loadWeightLbs,
           interval_miles: intervalMiles,
           heatmap_width: 192,
           heatmap_height: 128,
+          force_refresh: forceRefresh,
         },
         activeController.signal
       );
 
+      syncUrlWithTrip(
+        origin,
+        destination,
+        loadWeightLbs,
+        intervalMiles,
+        departureMode,
+        departureLocal
+      );
+
+      const newEntry: RecentTripItem = {
+        id: `${origin.lat.toFixed(3)},${origin.lng.toFixed(3)}->${destination.lat.toFixed(3)},${destination.lng.toFixed(3)}`,
+        origin: {
+          ...origin,
+          timezone_iana: result.departure_timezone ?? origin.timezone_iana,
+        },
+        destination,
+        loadWeightLbs,
+        intervalMiles,
+        updatedAt: Date.now(),
+      };
+      const nextRecent = [newEntry, ...recentTrips.filter((t) => t.id !== newEntry.id)].slice(0, 5);
+      saveRecentTrips(nextRecent);
+
       set({
         analysis: result,
         isLoading: false,
+        hasUrlHydratedTrip: false,
         selectedRouteId: result.recommended_route_id,
         selectedCheckpointIndex: null,
         sliderHour: 0,
+        recentTrips: nextRecent,
       });
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -353,6 +595,10 @@ export const useTripStore = create<TripState>((set, get) => ({
     }
   },
 
+  refreshLiveAnalysis: async () => {
+    await get().runAnalysis(undefined, true);
+  },
+
   applyGoldenPreset: async (preset: GoldenPreset) => {
     const nextHourLocal = getNextRoundedHourLocalValue();
     set({
@@ -360,9 +606,10 @@ export const useTripStore = create<TripState>((set, get) => ({
       destination: preset.destination,
       loadWeightLbs: preset.loadWeightLbs,
       intervalMiles: preset.intervalMiles,
+      departureMode: 'live',
       departureLocal: nextHourLocal,
     });
-    await get().runAnalysis();
+    await get().runAnalysis('now');
   },
 
   applyDepartureAdvisory: async () => {
@@ -370,7 +617,7 @@ export const useTripStore = create<TripState>((set, get) => ({
     const originTz = get().analysis?.departure_timezone;
     if (!advisory) return;
     const localVal = formatUtcForDatetimeLocal(advisory.suggested_departure_utc, originTz);
-    set({ departureLocal: localVal });
+    set({ departureMode: 'scheduled', departureLocal: localVal });
     await get().runAnalysis(advisory.suggested_departure_utc);
   },
 }));

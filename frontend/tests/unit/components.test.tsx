@@ -1,8 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { RouteOption } from '../../src/api/types';
+import type { RouteOption, TripAnalyzeResponse } from '../../src/api/types';
+import { DepartureTimePicker } from '../../src/components/input/DepartureTimePicker';
 import { LandingPage } from '../../src/components/landing/LandingPage';
+import { CorridorAnalyticsDeck } from '../../src/components/routes/CorridorAnalyticsDeck';
 import { RouteCard } from '../../src/components/routes/RouteCard';
+import { useTripStore } from '../../src/store/useTripStore';
 
 const sampleRoute: RouteOption = {
   route_id: 'route_1',
@@ -105,5 +108,218 @@ describe('LandingPage', () => {
     fireEvent.click(screen.getByTestId('landing-preset-gs1-i80-wind'));
     expect(onLaunchPreset).toHaveBeenCalledTimes(1);
     expect(onLaunchPreset.mock.calls[0]?.[0]).toMatchObject({ id: 'gs1-i80-wind' });
+  });
+});
+
+describe('DepartureTimePicker & CorridorAnalyticsDeck', () => {
+  it('toggles between Live and Scheduled departure modes', () => {
+    const onModeChange = vi.fn();
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <DepartureTimePicker
+        mode="live"
+        onModeChange={onModeChange}
+        value="2026-12-15T12:00"
+        onChange={onChange}
+        originTimezone="America/Chicago"
+      />
+    );
+
+    expect(screen.getByText(/Real-time conditions \+ 48h forecast from now/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('departure-mode-scheduled'));
+    expect(onModeChange).toHaveBeenCalledWith('scheduled');
+
+    rerender(
+      <DepartureTimePicker
+        mode="scheduled"
+        onModeChange={onModeChange}
+        value="2026-12-15T12:00"
+        onChange={onChange}
+        originTimezone="America/Chicago"
+      />
+    );
+    expect(screen.getByRole('button', { name: '+2h' })).toBeInTheDocument();
+  });
+
+  it('switches analytics tabs between Wind Profile and Hazard Windows cleanly', () => {
+    const initial = useTripStore.getState();
+    expect(initial.origin).toBeNull();
+    expect(initial.destination).toBeNull();
+    expect(initial.hasUrlHydratedTrip).toBe(false);
+    expect(initial.loadWeightLbs).toBe(38_000);
+
+    const routeWithTelemetry: RouteOption = {
+      ...sampleRoute,
+      checkpoints: [
+        {
+          checkpoint_index: 0,
+          mile_marker: 0,
+          segment_miles_weight: 25,
+          lat: 41.14,
+          lng: -104.82,
+          eta_utc: '2026-12-15T15:00:00Z',
+          eta_local: '2026-12-15T08:00:00-07:00',
+          eta_offset_hours: 0,
+          timezone_iana: 'America/Denver',
+          timezone_abbr: 'MST',
+          wind_mph: 18,
+          wind_gust_mph: 25,
+          wind_direction_deg: 280,
+          wind_compass: 'W',
+          route_bearing_deg: 270,
+          crosswind_mph: 3,
+          temperature_f: 36,
+          visibility_miles: 10,
+          freezing_precip_risk: false,
+          rain_in_hr: 0,
+          snow_in_hr: 0,
+          weather_status: 'ok',
+          gust_advisory: false,
+          base_risk: 'LOW',
+          final_risk: 'LOW',
+          load_escalated: false,
+          dominant_hazard: 'NONE',
+          triggered_rules: [],
+        },
+        {
+          checkpoint_index: 1,
+          mile_marker: 25,
+          segment_miles_weight: 25,
+          lat: 41.2,
+          lng: -105.5,
+          eta_utc: '2026-12-15T16:00:00Z',
+          eta_local: '2026-12-15T09:00:00-07:00',
+          eta_offset_hours: 1,
+          timezone_iana: 'America/Denver',
+          timezone_abbr: 'MST',
+          wind_mph: 47,
+          wind_gust_mph: 58,
+          wind_direction_deg: 330,
+          wind_compass: 'NNW',
+          route_bearing_deg: 270,
+          crosswind_mph: 39,
+          temperature_f: 28,
+          visibility_miles: 6,
+          freezing_precip_risk: true,
+          rain_in_hr: 0,
+          snow_in_hr: 0.4,
+          weather_status: 'ok',
+          gust_advisory: false,
+          base_risk: 'SEVERE',
+          final_risk: 'NO_TRAVEL',
+          load_escalated: true,
+          dominant_hazard: 'WIND',
+          triggered_rules: [
+            {
+              code: 'LOAD_WIND_45_54_OVER_30K',
+              category: 'load',
+              from_risk: 'SEVERE',
+              to_risk: 'NO_TRAVEL',
+              reason: 'Wind 47.0 mph + >30k lb load -> No Travel',
+            },
+          ],
+        },
+      ],
+    };
+
+    const mockAnalysis = {
+      request_id: 'req_unit',
+      meta: {
+        routing_provider: 'tomtom',
+        weather_source: 'open_meteo',
+        weather_grid_deg: 0.1,
+        weather_nodes_fetched: 2,
+        cache_hits: { route: false, weather_nodes: 0 },
+        compute_ms: 100,
+        forecast_truncated: false,
+        weather_observed_at_utc: '2026-12-15T15:00:00Z',
+        active_alerts_count: 1,
+      },
+      origin: { label: 'Cheyenne, WY', lat: 41.14, lng: -104.82 },
+      destination: { label: 'Salt Lake City, UT', lat: 40.76, lng: -111.89 },
+      departure_utc: '2026-12-15T15:00:00Z',
+      departure_local: '2026-12-15T08:00:00-07:00',
+      departure_timezone: 'America/Denver',
+      interval_miles: 25,
+      load_weight_lbs: 38_000,
+      recommended_route_id: 'route_1',
+      all_routes_impassable: false,
+      winning_criterion: 'safety_no_travel',
+      recommendation_rationale: 'Test rationale',
+      departure_advisory: null,
+      warnings: [],
+      active_alerts: [
+        {
+          event: 'High Wind Warning',
+          severity: 'Severe',
+          headline: 'High winds along I-80',
+          area_desc: 'SE Wyoming',
+          expires_utc: '2026-12-15T23:00:00Z',
+        },
+      ],
+      routes: [routeWithTelemetry],
+      heatmap: {
+        base_utc: '2026-12-15T15:00:00Z',
+        hour_count: 49,
+        grid: {
+          width: 4,
+          height: 4,
+          bbox: [-112, 38, -104, 42],
+          merc_y_north: 0.36,
+          merc_y_south: 0.38,
+          cell_size_miles: 12,
+          buffer_miles: 30,
+          active_cell_count: 1,
+        },
+        quantization: {
+          scheme: 'piecewise_risk_bands_v1',
+          stops: [51, 102, 153, 204],
+          bands: [0, 51, 102, 153, 204, 255],
+          band_labels: ['LOW', 'MODERATE', 'HIGH', 'SEVERE', 'NO_TRAVEL'],
+          wind_max_mph: 75,
+          rain_max_in_hr: 2,
+          snow_max_in_hr: 5,
+          wind_stops_mph: [0, 25, 35, 45, 55, 75],
+          rain_stops_in_hr: [0, 0.1, 0.25, 0.5, 1, 2],
+          snow_stops_in_hr: [0, 0.5, 1, 2, 3, 5],
+        },
+        cell_indices_b64: 'AAA=',
+        feather_alpha_b64: '/w==',
+        frames_risk_b64: 'AA==',
+        frames_wind_b64: 'AA==',
+        frames_rain_b64: 'AA==',
+        frames_snow_b64: 'AA==',
+      },
+    } as unknown as TripAnalyzeResponse;
+
+    act(() => {
+      useTripStore.setState({
+        analysis: mockAnalysis,
+        selectedRouteId: 'route_1',
+        bottomDeckTab: 'heatmap',
+        selectedCheckpointIndex: null,
+      });
+    });
+
+    render(<CorridorAnalyticsDeck engineRef={{ current: null }} mapRef={{ current: null }} />);
+
+    fireEvent.click(screen.getByTestId('deck-tab-profile'));
+    expect(screen.getByTestId('wind-profile-panel')).toBeInTheDocument();
+    expect(screen.getByText(/25k: 0 NT/)).toBeInTheDocument();
+    expect(screen.getByText(/35k: 1 NT/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('deck-tab-segments'));
+    expect(screen.getByTestId('hazard-windows-panel')).toBeInTheDocument();
+    expect(screen.getByText(/High Wind Warning/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/MP 25–25/));
+    expect(useTripStore.getState().selectedCheckpointIndex).toBe(1);
+
+    act(() => {
+      useTripStore.setState({
+        analysis: null,
+        selectedRouteId: null,
+        selectedCheckpointIndex: null,
+      });
+    });
   });
 });

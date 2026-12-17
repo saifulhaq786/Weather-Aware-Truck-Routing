@@ -82,3 +82,40 @@ class PhotonGeocodingProvider:
                 )
             )
         return suggestions[:limit]
+
+    async def reverse(self, lat: float, lng: float) -> GeocodingSuggestion | None:
+        client = get_http_client()
+        try:
+            resp = await client.get(
+                "https://photon.komoot.io/reverse",
+                params={"lat": lat, "lon": lng, "lang": "en"},
+                timeout=3.0,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+        except Exception:
+            return None
+
+        features = payload.get("features") if isinstance(payload, dict) else None
+        if not isinstance(features, list) or not features or not isinstance(features[0], dict):
+            return None
+        props = features[0].get("properties")
+        if not isinstance(props, dict):
+            return None
+
+        name = str(props.get("name") or "")
+        city = str(props.get("city") or props.get("town") or props.get("village") or name)
+        state = str(props.get("state") or "")
+        country = str(props.get("country") or "")
+        country_code = str(props.get("countrycode") or "")
+        parts = [p for p in (city or name, state, country) if p]
+        label = ", ".join(dict.fromkeys(parts)) or f"{lat:.4f}, {lng:.4f}"
+        return GeocodingSuggestion(
+            label=label,
+            city=city,
+            state=state,
+            state_code=country_code,
+            lat=lat,
+            lng=lng,
+            timezone_iana=resolve_timezone(lat, lng).key,
+        )

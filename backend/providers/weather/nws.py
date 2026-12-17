@@ -237,3 +237,87 @@ class NwsWeatherProvider:
             )[1]
             out.append(best_series)
         return out
+
+    async def fetch_active_alerts(
+        self,
+        coords: list[tuple[float, float]],
+    ) -> list[dict[str, str | None]]:
+        """Fetch active NOAA/NWS weather alerts along US route probes safely (non-blocking)."""
+        us_coords = [
+            (lat, lng) for lat, lng in coords if 18.0 <= lat <= 72.0 and -172.0 <= lng <= -65.0
+        ]
+        if not us_coords:
+            return []
+
+        stride = max(1, len(us_coords) // 4)
+        sample_pts = us_coords[::stride][:4]
+        client = get_http_client()
+        headers = {"User-Agent": self._user_agent, "Accept": "application/geo+json"}
+
+        async def _fetch_point(lat: float, lng: float) -> list[dict[str, str | None]]:
+            cache_key = f"nws_alerts:v1:{lat:.2f},{lng:.2f}"
+            if self._cache is not None:
+                cached = await self._cache.get_json(cache_key)
+                if isinstance(cached, list):
+                    return [item for item in cached if isinstance(item, dict)]
+
+            try:
+                resp = await client.get(
+                    "https://api.weather.gov/alerts/active",
+                    params={"point": f"{lat:.4f},{lng:.4f}"},
+                    headers=headers,
+                    timeout=2.5,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+            except Exception:
+                return []
+
+            features = payload.get("features") if isinstance(payload, dict) else None
+            if not isinstance(features, list):
+                return []
+
+            parsed: list[dict[str, str | None]] = []
+            for feat in features:
+                if not isinstance(feat, dict):
+                    continue
+                props = feat.get("properties")
+                if not isinstance(props, dict):
+                    continue
+                alert_id = str(props.get("id") or feat.get("id") or "")
+                event = str(props.get("event") or "Weather Advisory")
+                if not alert_id:
+                    alert_id = f"{event}:{lat:.2f},{lng:.2f}"
+                parsed.append(
+                    {
+                        "id": alert_id,
+                        "event": event,
+                        "severity": str(props.get("severity") or "Moderate"),
+                        "urgency": str(props.get("urgency") or "Expected"),
+                        "headline": str(props.get("headline") or event),
+                        "area_desc": str(props.get("areaDesc") or ""),
+                        "expires_utc": str(props["expires"]) if props.get("expires") else None,
+                    }
+                )
+
+            if self._cache is not None:
+                await self._cache.set_json(cache_key, parsed, 300)
+            return parsed
+
+        batches = await asyncio.gather(*(_fetch_point(lat, lng) for lat, lng in sample_pts))
+        severity_rank = {"Extreme": 0, "Severe": 1, "Moderate": 2, "Minor": 3, "Unknown": 4}
+        deduped: dict[str, dict[str, str | None]] = {}
+        for batch in batches:
+            for item in batch:
+                aid = str(item.get("id") or "")
+                if aid and aid not in deduped:
+                    deduped[aid] = item
+
+        ordered = sorted(
+            deduped.values(),
+            key=lambda item: (
+                severity_rank.get(str(item.get("severity")), 4),
+                str(item.get("event")),
+            ),
+        )
+        return ordered[:10]

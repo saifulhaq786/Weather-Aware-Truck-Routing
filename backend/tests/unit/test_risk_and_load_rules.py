@@ -130,3 +130,48 @@ def test_invalid_load_weight_rejected() -> None:
     with pytest.raises(DomainValidationError) as exc_info:
         evaluate_checkpoint_risk(10.0, 0.0, 0.0, load_weight_lbs=-10.0)
     assert exc_info.value.code == "INVALID_LOAD_WEIGHT"
+
+
+def test_crosswind_and_freezing_precip_advisories() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from domain.models import HourlyWeatherSeries, RawRouteData
+    from domain.risk_engine import evaluate_route
+
+    t0 = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+    t1 = t0 + timedelta(hours=3)
+    raw = RawRouteData(
+        coords=((41.14, -104.82), (41.14, -105.82)),  # due West (~270 deg)
+        distance_meters=85_000.0,
+        duration_seconds=3600.0,
+        source="api_primary",
+        summary_name="I-80 W",
+    )
+    # North wind (0 deg / 360 deg) hits Westbound truck (~270 deg) at ~90 deg pure crosswind
+    series = HourlyWeatherSeries(
+        timestamps_utc=(t0, t1),
+        wind_mph=(40.0, 40.0),
+        wind_gust_mph=(50.0, 50.0),
+        rain_in_hr=(0.05, 0.05),
+        snow_in_hr=(0.0, 0.0),
+        wind_direction_deg=(355.0, 5.0),
+        temperature_f=(30.0, 30.0),
+        visibility_miles=(2.5, 2.5),
+    )
+    eval_res = evaluate_route(
+        route_id="route_1",
+        label="I-80 W",
+        raw=raw,
+        departure_utc=t0,
+        load_weight_lbs=35_000.0,
+        interval_miles=25,
+        grid_nodes=[(41.14, -104.82), (41.14, -105.82)],
+        grid_series=[series, series],
+    )
+    cp0 = eval_res.checkpoints[0]
+    assert cp0.weather.wind_compass == "N"
+    assert cp0.crosswind_mph is not None and cp0.crosswind_mph >= 38.0
+    assert cp0.freezing_precip_risk is True
+    rule_codes = {r.code for r in cp0.triggered_rules}
+    assert "FREEZING_PRECIP_ADVISORY" in rule_codes
+    assert "CROSSWIND_EXPOSURE" in rule_codes

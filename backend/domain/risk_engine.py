@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timedelta
 
-from domain.geo import METERS_PER_MILE, sample_route_checkpoints
+from domain.geo import METERS_PER_MILE, forward_bearing_rad, sample_route_checkpoints
 from domain.models import (
     CheckpointEvaluation,
     DepartureAdvisory,
@@ -391,12 +392,36 @@ def evaluate_route(
 
     # Batch spatial IDW distance computation per checkpoint, interpolating at each checkpoint's exact ETA.
     checkpoints: list[CheckpointEvaluation] = []
-    for (idx, mile_marker, lat, lng, elapsed_seconds), seg_weight in zip(
-        sampled, weights, strict=True
+    n_cp = len(sampled)
+    for pos, ((idx, mile_marker, lat, lng, elapsed_seconds), seg_weight) in enumerate(
+        zip(sampled, weights, strict=True)
     ):
         eta_utc = departure_utc + timedelta(seconds=elapsed_seconds)
         eta_local_iso, tz_iana, tz_abbr = format_checkpoint_eta(eta_utc, lat, lng)
         weather = idw_sample_checkpoint_weather(lat, lng, eta_utc, grid_nodes, grid_series)
+
+        bearing_deg: float | None = None
+        if n_cp >= 2:
+            if pos < n_cp - 1:
+                _, _, next_lat, next_lng, _ = sampled[pos + 1]
+                bearing_deg = round(
+                    math.degrees(forward_bearing_rad(lat, lng, next_lat, next_lng)) % 360.0, 1
+                )
+            else:
+                _, _, prev_lat, prev_lng, _ = sampled[pos - 1]
+                bearing_deg = round(
+                    math.degrees(forward_bearing_rad(prev_lat, prev_lng, lat, lng)) % 360.0, 1
+                )
+
+        crosswind_mph: float | None = None
+        if weather.wind_direction_deg is not None and bearing_deg is not None:
+            crosswind_mph = round(
+                abs(
+                    weather.wind_mph
+                    * math.sin(math.radians(weather.wind_direction_deg - bearing_deg))
+                ),
+                1,
+            )
 
         (
             wind_risk,
@@ -416,6 +441,39 @@ def evaluate_route(
             wind_gust_mph=weather.wind_gust_mph,
         )
 
+        freezing_precip = (
+            weather.temperature_f is not None
+            and weather.temperature_f <= 34.0
+            and (weather.rain_in_hr > 0.0 or weather.snow_in_hr > 0.0)
+        )
+        all_rules = list(triggered_rules)
+        if freezing_precip and weather.temperature_f is not None:
+            all_rules.append(
+                TriggeredRule(
+                    code="FREEZING_PRECIP_ADVISORY",
+                    category="advisory",
+                    from_risk=None,
+                    to_risk=final_risk.code,
+                    reason=(
+                        f"Black-ice advisory: {weather.temperature_f:.0f}°F road temp "
+                        "with active precipitation"
+                    ),
+                )
+            )
+        if crosswind_mph is not None and crosswind_mph >= 25.0 and weather.wind_compass is not None:
+            all_rules.append(
+                TriggeredRule(
+                    code="CROSSWIND_EXPOSURE",
+                    category="advisory",
+                    from_risk=None,
+                    to_risk=final_risk.code,
+                    reason=(
+                        f"Lateral crosswind: {crosswind_mph:.1f} mph from "
+                        f"{weather.wind_compass} ({weather.wind_direction_deg:.0f}°)"
+                    ),
+                )
+            )
+
         weather_with_adv = WeatherSample(
             wind_mph=weather.wind_mph,
             wind_gust_mph=weather.wind_gust_mph,
@@ -423,6 +481,10 @@ def evaluate_route(
             snow_in_hr=weather.snow_in_hr,
             status=weather.status,
             gust_advisory=gust_advisory,
+            wind_direction_deg=weather.wind_direction_deg,
+            wind_compass=weather.wind_compass,
+            temperature_f=weather.temperature_f,
+            visibility_miles=weather.visibility_miles,
         )
 
         checkpoints.append(
@@ -446,7 +508,10 @@ def evaluate_route(
                 final_risk=final_risk,
                 load_escalated=load_escalated,
                 dominant_hazard=dominant_hazard,
-                triggered_rules=triggered_rules,
+                triggered_rules=tuple(all_rules),
+                route_bearing_deg=bearing_deg,
+                crosswind_mph=crosswind_mph,
+                freezing_precip_risk=freezing_precip,
             )
         )
 

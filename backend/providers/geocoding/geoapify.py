@@ -100,3 +100,43 @@ class GeoapifyGeocodingProvider:
                 )
             )
         return suggestions[:limit]
+
+    async def reverse(self, lat: float, lng: float) -> GeocodingSuggestion | None:
+        if not self._api_key:
+            return None
+        client = get_http_client()
+        try:
+            resp = await client.get(
+                "https://api.geoapify.com/v1/geocode/reverse",
+                params={"lat": lat, "lon": lng, "format": "json", "apiKey": self._api_key},
+                timeout=3.0,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+        except Exception:
+            return None
+
+        results = payload.get("results") if isinstance(payload, dict) else None
+        if not isinstance(results, list) or not results or not isinstance(results[0], dict):
+            return None
+        item = results[0]
+        city = str(item.get("city") or item.get("town") or item.get("county") or "")
+        state = str(item.get("state") or "")
+        state_code = str(item.get("state_code") or "")
+        country = str(item.get("country") or "")
+        fallback_parts = [p for p in (city, state_code or state, country) if p]
+        label = str(
+            item.get("formatted")
+            or item.get("address_line1")
+            or ", ".join(fallback_parts)
+            or f"{lat:.4f}, {lng:.4f}"
+        )
+        return GeocodingSuggestion(
+            label=label,
+            city=city,
+            state=state,
+            state_code=state_code,
+            lat=lat,
+            lng=lng,
+            timezone_iana=resolve_timezone(lat, lng).key,
+        )

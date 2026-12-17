@@ -32,4 +32,5 @@ async def trips_analyze(
         interval_miles=payload.interval_miles,
         heatmap_width=payload.heatmap_width,
         heatmap_height=payload.heatmap_height,
+        force_refresh=payload.force_refresh,
     )

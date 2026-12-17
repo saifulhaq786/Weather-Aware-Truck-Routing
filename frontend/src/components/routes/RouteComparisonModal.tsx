@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Copy, Download, X } from 'lucide-react';
 import type { RouteOption } from '../../api/types';
+import { useTripStore } from '../../store/useTripStore';
+import { buildDispatchBriefText, downloadCheckpointsCsv } from '../../utils/exportBrief';
 import { formatDurationSeconds } from '../../utils/formatters';
 
 interface RouteComparisonModalProps {
@@ -17,6 +19,24 @@ export function RouteComparisonModal({
   onClose,
 }: RouteComparisonModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const analysis = useTripStore((s) => s.analysis);
+  const selectedRouteId = useTripStore((s) => s.selectedRouteId);
+  const [copiedBrief, setCopiedBrief] = useState(false);
+
+  const activeRoute =
+    routes.find((r) => r.route_id === selectedRouteId) ??
+    routes.find((r) => r.is_recommended) ??
+    routes[0] ??
+    null;
+
+  const handleCopyBrief = () => {
+    if (!analysis) return;
+    const text = buildDispatchBriefText(analysis);
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopiedBrief(true);
+      window.setTimeout(() => setCopiedBrief(false), 2000);
+    });
+  };
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -128,6 +148,40 @@ export function RouteComparisonModal({
           </tbody>
         </table>
       </div>
+
+      {analysis && (
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+          <button
+            type="button"
+            data-testid="modal-copy-brief-btn"
+            onClick={handleCopyBrief}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3 text-xs font-semibold text-[#0369a1] hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
+          >
+            {copiedBrief ? (
+              <>
+                <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-500" />
+                Copied Brief
+              </>
+            ) : (
+              <>
+                <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                Copy Dispatch Brief
+              </>
+            )}
+          </button>
+          {activeRoute && (
+            <button
+              type="button"
+              data-testid="modal-export-csv-btn"
+              onClick={() => downloadCheckpointsCsv(analysis, activeRoute)}
+              className="aqua-primary-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-cyan-400"
+            >
+              <Download aria-hidden="true" className="h-3.5 w-3.5" />
+              Export Active CSV
+            </button>
+          )}
+        </div>
+      )}
     </dialog>
   );
 }
