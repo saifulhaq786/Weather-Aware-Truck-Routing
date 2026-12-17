@@ -1,5 +1,6 @@
 import { BarChart3 } from 'lucide-react';
 import { useTripStore } from '../../store/useTripStore';
+import { buildGoogleMapsDirectionsUrl } from '../../utils/exportBrief';
 import { LoadingSkeletons } from './LoadingSkeletons';
 import { RouteCard } from './RouteCard';
 import { RouteComparisonModal } from './RouteComparisonModal';
@@ -62,6 +63,7 @@ export function RouteCardList() {
           onHover={(id) => setHoveredRouteId(id)}
           onApplyAdvisory={() => void applyDepartureAdvisory()}
           onStartDirections={() => startNavigation(route.route_id, 0)}
+          googleMapsUrl={buildGoogleMapsDirectionsUrl(analysis.origin, analysis.destination, route)}
         />
       ))}
 

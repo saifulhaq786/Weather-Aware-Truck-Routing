@@ -1,7 +1,17 @@
 import { useEffect, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Compass, Pause, Play, Wind, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  ExternalLink,
+  Pause,
+  Play,
+  Wind,
+  X,
+} from 'lucide-react';
 import type { NavigationStep, RouteOption } from '../../api/types';
 import { useTripStore } from '../../store/useTripStore';
+import { buildGoogleMapsDirectionsUrl } from '../../utils/exportBrief';
 import { formatDurationSeconds } from '../../utils/formatters';
 import { ManeuverIcon } from '../routes/ManeuverIcon';
 
@@ -52,7 +62,7 @@ export function NavigationHudBanner() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeStepIndex, exitNavigation, nextNavigationStep, prevNavigationStep, setIsAutoDriving]);
 
-  if (!step || !activeRoute || mapPickTarget || activeStepIndex === null) {
+  if (!analysis || !step || !activeRoute || mapPickTarget || activeStepIndex === null) {
     return null;
   }
 
@@ -89,15 +99,27 @@ export function NavigationHudBanner() {
           <p className="mt-0.5 text-sm leading-snug font-bold text-white">{step.instruction}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={exitNavigation}
-          aria-label="Exit turn-by-turn navigation"
-          title="Exit navigation (Esc)"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-emerald-200 hover:bg-white/10 hover:text-white"
-        >
-          <X aria-hidden="true" className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <a
+            href={buildGoogleMapsDirectionsUrl(analysis.origin, analysis.destination, activeRoute)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open optimal route in Google Maps"
+            title="Open optimal route in Google Maps"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-emerald-100 no-underline hover:bg-white/20"
+          >
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          </a>
+          <button
+            type="button"
+            onClick={exitNavigation}
+            aria-label="Exit turn-by-turn navigation"
+            title="Exit navigation (Esc)"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-emerald-200 hover:bg-white/10 hover:text-white"
+          >
+            <X aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 bg-[#022c22]/90 px-3 py-1.5 text-[11px]">

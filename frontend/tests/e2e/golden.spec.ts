@@ -401,6 +401,11 @@ test('GS-1 route recommendation, 60fps heatmap scrub, layer switches, and zero-D
   await expect(page.getByTestId('nws-alerts-banner')).toContainText('High Wind Warning');
   await expect(page.getByTestId('route-card-route_2')).toContainText('RECOMMENDED');
   await expect(page.getByTestId('route-card-route_1')).toContainText('NO TRAVEL TRIGGERED');
+  await expect(page.getByTestId('route-gmaps-link-route_2')).toHaveAttribute(
+    'href',
+    /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1/
+  );
+  await expect(page.getByTestId('top-google-maps-link')).toHaveAttribute('href', /waypoints=/);
 
   // Verify interactive Wind & Load Profile and Hazard Windows deck tabs
   await page.getByTestId('deck-tab-profile').click();

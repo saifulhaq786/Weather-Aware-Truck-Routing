@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Navigation, Pause, Play, RotateCcw, Volume2, VolumeX, Wind } from 'lucide-react';
+import {
+  Compass,
+  ExternalLink,
+  Navigation,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Wind,
+} from 'lucide-react';
 import type { NavigationStep, RiskLevelCode, RouteOption } from '../../api/types';
 import { useTripStore } from '../../store/useTripStore';
+import { buildGoogleMapsDirectionsUrl } from '../../utils/exportBrief';
 import { formatDurationSeconds, formatLocalIsoTimestamp } from '../../utils/formatters';
 import { ManeuverIcon } from './ManeuverIcon';
 
@@ -85,6 +96,11 @@ export function DirectionsPanel() {
   if (!analysis || !activeRoute) return null;
 
   const isNavigating = activeStepIndex !== null;
+  const googleMapsUrl = buildGoogleMapsDirectionsUrl(
+    analysis.origin,
+    analysis.destination,
+    activeRoute
+  );
 
   return (
     <section
@@ -184,12 +200,37 @@ export function DirectionsPanel() {
             <Compass aria-hidden="true" className="h-3.5 w-3.5" />
             {autoRotateCamera ? 'Heading' : 'North'}
           </button>
+
+          <a
+            href={googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="directions-google-maps-link"
+            aria-label="Open optimal route in Google Maps"
+            title="Open this route with waypoints in Google Maps"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-sky-300 bg-white px-2.5 text-xs font-semibold text-[#0369a1] no-underline transition hover:border-sky-500 hover:bg-sky-50 dark:border-slate-700 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
+          >
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+            Google Maps
+          </a>
         </div>
       </div>
 
       {steps.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white/80 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
-          Turn instructions unavailable for this route.
+        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white/80 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
+          <p>
+            Turn-by-turn street instructions unavailable here — launch this exact corridor directly
+            in Google Maps.
+          </p>
+          <a
+            href={googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="aqua-primary-btn inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-white no-underline"
+          >
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+            Open Optimal Route in Google Maps
+          </a>
         </div>
       ) : (
         <ol className="flex flex-col gap-1.5" aria-label="Driving maneuver steps">

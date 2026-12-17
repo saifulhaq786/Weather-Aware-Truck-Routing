@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Navigation,
   ShieldAlert,
   Snowflake,
@@ -20,6 +21,7 @@ interface RouteCardProps {
   onHover: (routeId: string | null) => void;
   onApplyAdvisory: () => void;
   onStartDirections?: () => void;
+  googleMapsUrl?: string;
 }
 
 export function RouteCard({
@@ -30,6 +32,7 @@ export function RouteCard({
   onHover,
   onApplyAdvisory,
   onStartDirections,
+  googleMapsUrl,
 }: RouteCardProps) {
   const telemetrySummary = useMemo(() => {
     if (route.checkpoints.length === 0) return null;
@@ -193,20 +196,35 @@ export function RouteCard({
         </div>
       </button>
 
-      {onStartDirections && route.directions && route.directions.length > 0 && (
-        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2 dark:border-slate-800">
-          <span className="font-mono-num text-[11px] opacity-70">
-            {route.directions.length} turn steps ready
-          </span>
-          <button
-            type="button"
-            data-testid={`route-directions-btn-${route.route_id}`}
-            onClick={onStartDirections}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/20 dark:text-emerald-300"
-          >
-            <Navigation aria-hidden="true" className="h-3.5 w-3.5" />
-            Directions
-          </button>
+      {(googleMapsUrl ||
+        (onStartDirections && route.directions && route.directions.length > 0)) && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2 dark:border-slate-800">
+          {googleMapsUrl ? (
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid={`route-gmaps-link-${route.route_id}`}
+              aria-label={`Open ${route.label} in Google Maps`}
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 text-xs font-semibold text-[#0369a1] no-underline transition hover:border-sky-400 hover:bg-sky-50 dark:border-slate-700 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
+            >
+              <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+              Google Maps
+            </a>
+          ) : (
+            <span />
+          )}
+          {onStartDirections && route.directions && route.directions.length > 0 && (
+            <button
+              type="button"
+              data-testid={`route-directions-btn-${route.route_id}`}
+              onClick={onStartDirections}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+            >
+              <Navigation aria-hidden="true" className="h-3.5 w-3.5" />
+              Directions ({route.directions.length})
+            </button>
+          )}
         </div>
       )}
     </article>

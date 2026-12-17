@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, X } from 'lucide-react';
 import type { RouteOption } from '../../api/types';
 import { useTripStore } from '../../store/useTripStore';
-import { buildDispatchBriefText, downloadCheckpointsCsv } from '../../utils/exportBrief';
+import {
+  buildDispatchBriefText,
+  buildGoogleMapsDirectionsUrl,
+  downloadCheckpointsCsv,
+} from '../../utils/exportBrief';
 import { formatDurationSeconds } from '../../utils/formatters';
 
 interface RouteComparisonModalProps {
@@ -170,15 +174,31 @@ export function RouteComparisonModal({
             )}
           </button>
           {activeRoute && (
-            <button
-              type="button"
-              data-testid="modal-export-csv-btn"
-              onClick={() => downloadCheckpointsCsv(analysis, activeRoute)}
-              className="aqua-primary-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-cyan-400"
-            >
-              <Download aria-hidden="true" className="h-3.5 w-3.5" />
-              Export Active CSV
-            </button>
+            <>
+              <a
+                href={buildGoogleMapsDirectionsUrl(
+                  analysis.origin,
+                  analysis.destination,
+                  activeRoute
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="modal-google-maps-link"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3 text-xs font-semibold text-[#0369a1] no-underline hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-500 dark:border-slate-700 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
+              >
+                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                Open in Google Maps
+              </a>
+              <button
+                type="button"
+                data-testid="modal-export-csv-btn"
+                onClick={() => downloadCheckpointsCsv(analysis, activeRoute)}
+                className="aqua-primary-btn inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-cyan-400"
+              >
+                <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                Export Active CSV
+              </button>
+            </>
           )}
         </div>
       )}

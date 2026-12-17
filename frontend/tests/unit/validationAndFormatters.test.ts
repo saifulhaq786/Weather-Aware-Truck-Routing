@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { RouteOption } from '../../src/api/types';
+import { buildGoogleMapsDirectionsUrl } from '../../src/utils/exportBrief';
 import { formatDurationSeconds, formatOffsetHours } from '../../src/utils/formatters';
 import { haversineMiles, parseCoordinateInput, validateTripForm } from '../../src/utils/validation';
 
@@ -30,5 +32,34 @@ describe('formatters & validation', () => {
 
     const liveRes = validateTripForm(a, b, '1999-01-01T00:00', 38_000, 'live');
     expect(liveRes.valid).toBe(true);
+  });
+
+  it('builds valid Google Maps directions URLs with optimal route waypoints', () => {
+    const url = buildGoogleMapsDirectionsUrl(
+      { lat: 41.13998, lng: -104.82025 },
+      { lat: 40.76078, lng: -111.89105 },
+      {
+        geometry_geojson: {
+          type: 'LineString',
+          coordinates: [
+            [-104.82025, 41.13998],
+            [-106.1, 40.2],
+            [-108.55, 39.06],
+            [-110.2, 39.8],
+            [-111.89105, 40.76078],
+          ],
+        },
+      } as RouteOption
+    );
+    const parsed = new URL(url);
+    expect(parsed.origin).toBe('https://www.google.com');
+    expect(parsed.pathname).toBe('/maps/dir/');
+    expect(parsed.searchParams.get('api')).toBe('1');
+    expect(parsed.searchParams.get('travelmode')).toBe('driving');
+    expect(parsed.searchParams.get('origin')).toBe('41.13998,-104.82025');
+    expect(parsed.searchParams.get('destination')).toBe('40.76078,-111.89105');
+    const waypoints = parsed.searchParams.get('waypoints')?.split('|') ?? [];
+    expect(waypoints).toHaveLength(3);
+    expect(url.length).toBeLessThan(2048);
   });
 });

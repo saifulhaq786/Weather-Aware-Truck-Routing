@@ -7,6 +7,7 @@ import {
   CloudSnow,
   Compass,
   Crosshair,
+  ExternalLink,
   Globe2,
   Navigation,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
 import { useMemo, useState } from 'react';
 import type { Checkpoint, RiskLevelCode, RouteOption } from '../../api/types';
 import { useTripStore } from '../../store/useTripStore';
+import { buildGoogleMapsDirectionsUrl } from '../../utils/exportBrief';
 import { formatDurationSeconds } from '../../utils/formatters';
 
 function formatObservedTime(utcIso?: string | null): string {
@@ -325,6 +327,22 @@ export function CorridorDashboardBar() {
                 Directions
               </button>
             )}
+            <a
+              href={buildGoogleMapsDirectionsUrl(
+                analysis.origin,
+                analysis.destination,
+                activeRoute
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="top-google-maps-link"
+              aria-label="Open optimal route in Google Maps"
+              title="Open selected corridor in Google Maps with waypoints"
+              className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-sky-200 bg-white px-2 text-[11px] font-semibold text-[#0369a1] no-underline transition hover:border-sky-400 hover:bg-sky-50 dark:border-slate-700 dark:bg-slate-900 dark:text-cyan-300 dark:hover:bg-slate-800"
+            >
+              <ExternalLink aria-hidden="true" className="h-3 w-3" />
+              Maps
+            </a>
             {metrics.worstCp && (
               <button
                 type="button"

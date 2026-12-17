@@ -114,3 +114,39 @@ export function buildDispatchBriefText(analysis: TripAnalyzeResponse): string {
 
   return lines.join('\n');
 }
+
+export function buildGoogleMapsDirectionsUrl(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+  route?: RouteOption | null,
+  maxWaypoints = 3
+): string {
+  const params = new URLSearchParams({
+    api: '1',
+    origin: `${origin.lat.toFixed(5)},${origin.lng.toFixed(5)}`,
+    destination: `${destination.lat.toFixed(5)},${destination.lng.toFixed(5)}`,
+    travelmode: 'driving',
+  });
+
+  const coords = route?.geometry_geojson?.coordinates ?? [];
+  if (coords.length >= 3 && maxWaypoints > 0) {
+    const count = Math.min(maxWaypoints, coords.length - 2);
+    const picks: string[] = [];
+    for (let i = 1; i <= count; i++) {
+      const idx = Math.min(
+        coords.length - 2,
+        Math.max(1, Math.round((i / (count + 1)) * (coords.length - 1)))
+      );
+      const pt = coords[idx];
+      if (pt) {
+        const formatted = `${pt[1].toFixed(5)},${pt[0].toFixed(5)}`;
+        if (!picks.includes(formatted)) picks.push(formatted);
+      }
+    }
+    if (picks.length > 0) {
+      params.set('waypoints', picks.join('|'));
+    }
+  }
+
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
