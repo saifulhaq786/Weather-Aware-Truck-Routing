@@ -18,6 +18,7 @@ from providers.routing.tomtom import (
     clamp_tomtom_depart_at,
     compute_tomtom_gvw_kg,
 )
+from providers.weather.met_no import MetNoWeatherProvider
 from providers.weather.nws import NwsWeatherProvider
 from providers.weather.open_meteo import OpenMeteoWeatherProvider
 
@@ -371,3 +372,128 @@ async def test_nws_active_alerts_and_photon_reverse() -> None:
     assert hit is not None
     assert "Chicago" in hit.label
     assert hit.timezone_iana == "America/Chicago"
+
+
+@respx.mock
+async def test_open_meteo_429_and_metno_global_fallback() -> None:
+    import pytest
+    from providers.base import ProviderError
+
+    respx.post("https://api.open-meteo.com/v1/forecast").mock(
+        return_value=httpx.Response(
+            429,
+            json={"error": True, "reason": "Daily API request limit exceeded."},
+        )
+    )
+    om = OpenMeteoWeatherProvider()
+    with pytest.raises(ProviderError) as exc_info:
+        await om.fetch_hourly_batch([(19.076, 72.8777)], forecast_days=3)
+    assert exc_info.value.code == "UPSTREAM_WEATHER_RATE_LIMIT"
+    assert "limit exceeded" in exc_info.value.message.lower()
+
+    now_hr = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    respx.get("https://api.met.no/weatherapi/locationforecast/2.0/compact").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "properties": {
+                    "timeseries": [
+                        {
+                            "time": now_hr.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            "data": {
+                                "instant": {
+                                    "details": {
+                                        "air_temperature": 26.0,
+                                        "wind_from_direction": 180.0,
+                                        "wind_speed": 10.0,
+                                    }
+                                },
+                                "next_1_hours": {
+                                    "summary": {"symbol_code": "heavyrain"},
+                                    "details": {"precipitation_amount": 5.08},
+                                },
+                            },
+                        },
+                        {
+                            "time": (now_hr + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            "data": {
+                                "instant": {
+                                    "details": {
+                                        "air_temperature": 24.0,
+                                        "wind_from_direction": 190.0,
+                                        "wind_speed": 12.0,
+                                    }
+                                },
+                                "next_1_hours": {
+                                    "summary": {"symbol_code": "cloudy"},
+                                    "details": {"precipitation_amount": 0.0},
+                                },
+                            },
+                        },
+                    ]
+                }
+            },
+        )
+    )
+    met_no = MetNoWeatherProvider(cache=ResilientCache(redis_url=""))
+    series = await met_no.fetch_hourly_batch([(19.076, 72.8777)], forecast_days=3)
+    assert len(series) == 1
+    assert series[0].snow_source_type == "swe_estimated"
+    assert len(series[0].wind_direction_deg) == len(series[0].timestamps_utc)
+    assert any(w > 22.0 for w in series[0].wind_mph)
+    assert any(r > 0.19 for r in series[0].rain_in_hr)
+
+
+@respx.mock
+async def test_orchestrator_falls_back_to_metno_when_openmeteo_and_nws_fail(
+    monkeypatch: Any,
+) -> None:
+    from api.services import trip_orchestrator
+    from providers.resilience import CircuitBreaker
+
+    fresh_cache = ResilientCache(redis_url="")
+    monkeypatch.setattr(trip_orchestrator, "get_cache", lambda: fresh_cache)
+    monkeypatch.setattr(trip_orchestrator, "weather_breaker", CircuitBreaker("weather_test"))
+
+    respx.post("https://api.open-meteo.com/v1/forecast").mock(
+        return_value=httpx.Response(429, json={"error": True, "reason": "Daily limit exceeded."})
+    )
+    respx.get(url__regex=r"https://api\.weather\.gov/points/.*").mock(
+        return_value=httpx.Response(404, json={"status": 404})
+    )
+    now_hr = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    respx.get("https://api.met.no/weatherapi/locationforecast/2.0/compact").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "properties": {
+                    "timeseries": [
+                        {
+                            "time": now_hr.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            "data": {
+                                "instant": {
+                                    "details": {
+                                        "air_temperature": 15.0,
+                                        "wind_from_direction": 210.0,
+                                        "wind_speed": 8.0,
+                                    }
+                                },
+                                "next_1_hours": {
+                                    "summary": {"symbol_code": "clearsky_day"},
+                                    "details": {"precipitation_amount": 0.0},
+                                },
+                            },
+                        }
+                    ]
+                }
+            },
+        )
+    )
+
+    source, series_list, _ = await trip_orchestrator._fetch_weather_grid_with_cache(
+        [(41.88, -87.63)], grid_deg=0.25, forecast_days=3, force_refresh=True
+    )
+    assert source == "met_no_fallback"
+    assert len(series_list) == 1
+    assert series_list[0].wind_mph[0] > 17.0
+    assert trip_orchestrator.weather_breaker.state == "open"

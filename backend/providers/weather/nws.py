@@ -17,7 +17,7 @@ from providers.http_client import get_http_client, with_transient_retry
 from providers.resilience import ResilientCache
 
 _DURATION_RE = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$")
-MAX_NWS_REPRESENTATIVE_NODES = 35
+MAX_NWS_REPRESENTATIVE_NODES = 16
 POINTS_CACHE_TTL_SECONDS = 30 * 86400
 
 

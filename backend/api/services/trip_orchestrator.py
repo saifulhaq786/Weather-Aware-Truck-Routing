@@ -36,13 +36,14 @@ from providers.resilience import CircuitBreaker, get_cache, get_singleflight
 from providers.routing.here import HereRoutingProvider
 from providers.routing.osrm import OsrmRoutingProvider
 from providers.routing.tomtom import TomTomRoutingProvider
+from providers.weather.met_no import MetNoWeatherProvider
 from providers.weather.nws import NwsWeatherProvider
 from providers.weather.open_meteo import OpenMeteoWeatherProvider
 
 GEOCODE_TTL_SECONDS = 24 * 3600
 ROUTE_TTL_SECONDS = 6 * 3600
-WEATHER_TTL_SECONDS = 10 * 60
-WEATHER_STALE_TTL_SECONDS = 3 * 3600
+WEATHER_TTL_SECONDS = 20 * 60
+WEATHER_STALE_TTL_SECONDS = 12 * 3600
 
 geocoder_breaker = CircuitBreaker("geocoder")
 routing_breaker = CircuitBreaker("routing")
@@ -444,17 +445,22 @@ async def _fetch_3_routes_with_fallbacks(
     return await get_singleflight().do(rt_key, _fetch)
 
 
+def _has_us_corridor_nodes(coords: list[tuple[float, float]]) -> bool:
+    """Return True when at least one corridor grid node falls inside NOAA/NWS coverage."""
+    return any(17.5 <= lat <= 72.0 and -179.5 <= lng <= -64.0 for lat, lng in coords)
+
+
 async def _fetch_weather_grid_with_cache(
     nodes: list[tuple[float, float]],
     grid_deg: float,
     forecast_days: int,
     force_refresh: bool = False,
 ) -> tuple[str, list[HourlyWeatherSeries], int]:
-    """Fetch hourly weather for snapped nodes using 10m Redis cache + NWS/stale fallback."""
+    """Fetch hourly weather for snapped nodes using 20m cache + NWS/MET.no/stale fallback."""
     cache = get_cache()
     now_utc = datetime.now(UTC)
-    ten_min = (now_utc.minute // 10) * 10
-    bucket_tag = f"{now_utc.strftime('%Y%m%d%H')}{ten_min:02d}"
+    bucket_slot = (now_utc.minute // 20) * 20
+    bucket_tag = f"{now_utc.strftime('%Y%m%d%H')}{bucket_slot:02d}"
 
     fresh_keys = [
         f"wx:v2:{grid_deg:.2f}:{lat:.3f},{lng:.3f}:{bucket_tag}:d{forecast_days}"
@@ -482,9 +488,11 @@ async def _fetch_weather_grid_with_cache(
     miss_coords = [nodes[i] for i in miss_indices]
     open_meteo = OpenMeteoWeatherProvider()
     nws = NwsWeatherProvider(cache=cache)
+    met_no = MetNoWeatherProvider(cache=cache)
 
     fetched_series: list[HourlyWeatherSeries] | None = None
     source_name = "open_meteo"
+    failures: list[str] = []
 
     if weather_breaker.allow_request():
         try:
@@ -493,29 +501,44 @@ async def _fetch_weather_grid_with_cache(
             )
             weather_breaker.record_success()
             source_name = "open_meteo"
-        except Exception:
+        except ProviderError as exc:
+            failures.append(f"Open-Meteo: {exc.message}")
+            if exc.code == "UPSTREAM_WEATHER_RATE_LIMIT":
+                weather_breaker.trip(300)
+            else:
+                weather_breaker.record_failure()
+        except Exception as exc:
+            failures.append(f"Open-Meteo: {exc}")
             weather_breaker.record_failure()
+    else:
+        failures.append("Open-Meteo circuit open")
 
     if fetched_series is None:
-        try:
-            fetched_series = await nws.fetch_hourly_batch(
-                miss_coords, forecast_days=forecast_days, past_days=1
+        fallbacks: list[Any] = [nws, met_no] if _has_us_corridor_nodes(miss_coords) else [met_no]
+        for fb in fallbacks:
+            try:
+                fetched_series = await fb.fetch_hourly_batch(
+                    miss_coords, forecast_days=forecast_days, past_days=1
+                )
+                source_name = fb.name
+                break
+            except Exception as exc:
+                failures.append(f"{fb.name}: {exc}")
+
+    if fetched_series is None:
+        # Try stale-if-error weather cache before surfacing 502
+        stale_map = await cache.mget_json([stale_keys[i] for i in miss_indices])
+        if len(stale_map) == len(miss_indices):
+            fetched_series = [
+                _deserialize_weather_series(stale_map[stale_keys[i]]) for i in miss_indices
+            ]
+            source_name = "stale_cache"
+        else:
+            raise ProviderError(
+                "UPSTREAM_WEATHER_ERROR",
+                f"Weather providers unavailable ({'; '.join(failures)}).",
+                502,
             )
-            source_name = "nws_fallback"
-        except Exception as exc:
-            # Try stale-if-error weather cache before surfacing 502
-            stale_map = await cache.mget_json([stale_keys[i] for i in miss_indices])
-            if len(stale_map) == len(miss_indices):
-                fetched_series = [
-                    _deserialize_weather_series(stale_map[stale_keys[i]]) for i in miss_indices
-                ]
-                source_name = "stale_cache"
-            else:
-                raise ProviderError(
-                    "UPSTREAM_WEATHER_ERROR",
-                    f"Both Open-Meteo and NOAA/NWS weather providers failed: {exc}",
-                    502,
-                ) from exc
 
     fresh_items: dict[str, Any] = {}
     stale_items: dict[str, Any] = {}
@@ -591,7 +614,9 @@ async def analyze_trip(
     forecast_days = max(3, min(16, days_ahead))
 
     probe_coords = _build_corridor_probe_points(raw_routes)
-    grid_deg, grid_nodes = build_adaptive_weather_grid(probe_coords, forecast_days=forecast_days)
+    grid_deg, grid_nodes = build_adaptive_weather_grid(
+        probe_coords, forecast_days=forecast_days, base_max_nodes=80
+    )
     alert_probes = resample_route_points(raw_routes[0].coords, 6) if raw_routes else []
     nws_alerts_provider = NwsWeatherProvider(cache=get_cache())
 

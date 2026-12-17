@@ -220,6 +220,12 @@ class CircuitBreaker:
         self._failures.clear()
         self._open_until = 0.0
 
+    def trip(self, cooldown_seconds: int | None = None) -> None:
+        """Immediately open circuit breaker (e.g. on HTTP 429 daily quota exhaustion)."""
+        dur = cooldown_seconds if cooldown_seconds is not None else self.cooldown_seconds
+        self._open_until = time.monotonic() + dur
+        logger.warning("Circuit breaker %s tripped immediately for %ds.", self.name, dur)
+
     def record_failure(self) -> None:
         now = time.monotonic()
         cutoff = now - self.window_seconds

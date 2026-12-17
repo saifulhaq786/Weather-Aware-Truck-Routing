@@ -6,6 +6,7 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 from django.conf import settings
 from domain.models import HourlyWeatherSeries
 from domain.weather_interp import normalize_open_meteo_hourly
@@ -13,7 +14,7 @@ from domain.weather_interp import normalize_open_meteo_hourly
 from providers.base import ProviderError
 from providers.http_client import get_http_client, with_transient_retry
 
-MAX_COORDS_PER_CHUNK = 100
+MAX_COORDS_PER_CHUNK = 85
 
 
 def _parse_utc_timestamps(raw_times: list[str]) -> tuple[datetime, ...]:
@@ -70,11 +71,29 @@ class OpenMeteoWeatherProvider:
             payload["apikey"] = self._api_key
 
         async def _call() -> Any:
-            resp = await client.post(self._base_url, json=payload, timeout=7.5)
+            resp = await client.post(self._base_url, json=payload, timeout=8.5)
+            if resp.status_code == 429:
+                reason = "Open-Meteo daily API rate limit reached."
+                try:
+                    err_body = resp.json()
+                    if isinstance(err_body, dict) and isinstance(err_body.get("reason"), str):
+                        reason = err_body["reason"]
+                except ValueError:
+                    reason = resp.text[:200] or reason
+                raise ProviderError("UPSTREAM_WEATHER_RATE_LIMIT", reason, 502)
             resp.raise_for_status()
             return resp.json()
 
-        raw_json = await with_transient_retry(_call)
+        try:
+            raw_json = await with_transient_retry(_call)
+        except ProviderError:
+            raise
+        except httpx.HTTPStatusError as exc:
+            raise ProviderError(
+                "UPSTREAM_WEATHER_ERROR",
+                f"Open-Meteo returned HTTP {exc.response.status_code}.",
+                502,
+            ) from exc
         # Open-Meteo returns a single dict when len == 1 and a list when len >= 2.
         items = raw_json if isinstance(raw_json, list) else [raw_json]
         if len(items) != len(chunk):
