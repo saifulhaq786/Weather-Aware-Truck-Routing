@@ -562,10 +562,10 @@ export function RouteMap() {
         </div>
 
         <div className="flex flex-col items-center gap-2.5 sm:flex-row sm:items-end sm:justify-between">
-          <div className="hidden sm:block">
+          <div className="hidden shrink-0 sm:block">
             <MapLegend />
           </div>
-          <div className="flex flex-col items-center gap-2 sm:flex-1 sm:px-4">
+          <div className="flex w-full min-w-0 flex-col items-center gap-2 sm:w-auto sm:flex-1 sm:px-2">
             <CorridorAnalyticsDeck engineRef={engineRef} mapRef={nativeMapRef} />
           </div>
           <CheckpointInspector />

@@ -263,7 +263,7 @@ export function CorridorAnalyticsDeck({ engineRef, mapRef }: CorridorAnalyticsDe
     <section
       data-testid="corridor-analytics-deck"
       aria-label="Corridor telemetry and weather analytics"
-      className="glass-surface pointer-events-auto flex w-[min(94vw,42rem)] flex-col rounded-2xl px-3.5 py-2 shadow-xl"
+      className="glass-surface pointer-events-auto flex w-full max-w-[38rem] flex-col rounded-2xl px-3.5 py-2 shadow-xl"
     >
       <div className="flex items-center justify-between gap-2 border-b border-sky-200/70 pb-1.5 dark:border-slate-700/80">
         <div

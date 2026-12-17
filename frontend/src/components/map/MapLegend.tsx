@@ -52,7 +52,7 @@ export function MapLegend() {
   const scale = SCALES[metric];
 
   return (
-    <div className="glass-surface pointer-events-auto rounded-xl px-3 py-2 text-[11px] shadow-lg">
+    <div className="glass-surface pointer-events-auto max-w-[12.5rem] rounded-xl px-3 py-2 text-[11px] shadow-lg">
       <div className="font-bold tracking-wide uppercase opacity-80">{scale.title}</div>
       <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
         {scale.items.map((item) => (

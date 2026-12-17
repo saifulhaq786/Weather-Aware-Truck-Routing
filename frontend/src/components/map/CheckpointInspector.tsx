@@ -56,11 +56,11 @@ export function CheckpointInspector() {
     <aside
       data-testid="checkpoint-inspector"
       aria-label="Checkpoint telemetry inspector"
-      className="glass-surface pointer-events-auto w-[min(92vw,23rem)] rounded-2xl p-3.5 shadow-2xl"
+      className="glass-surface pointer-events-auto w-[min(92vw,20.5rem)] shrink-0 rounded-2xl p-3.5 shadow-2xl"
     >
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="text-[11px] font-semibold opacity-70">{route.label}</div>
+        <div className="min-w-0">
+          <div className="truncate text-[11px] font-semibold opacity-70">{route.label}</div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
             <span className="font-mono-num text-sm font-bold">
               Mile {cp.mile_marker.toFixed(1)}
