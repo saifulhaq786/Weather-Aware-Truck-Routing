@@ -82,6 +82,9 @@ class InstructionAnchor:
     route_offset_meters: float
     travel_time_seconds: float
     road_name: str = ""
+    maneuver: str = ""
+    instruction: str = ""
+    exit_number: str = ""
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,8 @@ class RouteStep:
     duration_seconds: float
     coords: tuple[tuple[float, float], ...]  # (lat, lng)
     road_name: str = ""
+    maneuver: str = ""
+    instruction: str = ""
 
 
 @dataclass(frozen=True)
@@ -199,6 +204,46 @@ class RouteRiskSummary:
     has_uncertain_forecast: bool
 
 
+ManeuverType = Literal[
+    "depart",
+    "arrive",
+    "turn_left",
+    "turn_right",
+    "slight_left",
+    "slight_right",
+    "sharp_left",
+    "sharp_right",
+    "merge",
+    "fork_left",
+    "fork_right",
+    "roundabout",
+    "uturn",
+    "straight",
+]
+
+
+@dataclass(frozen=True)
+class NavigationStep:
+    """Google-Maps-style turn maneuver with compass bearing, ETA, and weather risk."""
+
+    step_index: int
+    maneuver: ManeuverType
+    instruction: str
+    road_name: str
+    distance_miles: float
+    cumulative_miles: float
+    duration_seconds: int
+    lat: float
+    lng: float
+    bearing_deg: float
+    eta_local_iso: str
+    timezone_abbr: str
+    eta_offset_hours: float
+    weather_risk: RiskCode
+    wind_mph: float
+    crosswind_mph: float | None = None
+
+
 @dataclass(frozen=True)
 class RouteEvaluation:
     """Complete evaluated route option ready for recommendation ranking."""
@@ -217,6 +262,7 @@ class RouteEvaluation:
     coords: tuple[tuple[float, float], ...]  # (lat, lng)
     risk_summary: RouteRiskSummary
     checkpoints: tuple[CheckpointEvaluation, ...]
+    navigation_steps: tuple[NavigationStep, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,13 @@
 import { useMemo } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, ShieldAlert, Snowflake, Wind } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Navigation,
+  ShieldAlert,
+  Snowflake,
+  Wind,
+} from 'lucide-react';
 import type { DepartureAdvisory, RouteOption } from '../../api/types';
 import { formatDurationSeconds, formatLocalIsoTimestamp } from '../../utils/formatters';
 import { RiskBreakdownBar } from './RiskBreakdownBar';
@@ -11,6 +19,7 @@ interface RouteCardProps {
   onSelect: (routeId: string) => void;
   onHover: (routeId: string | null) => void;
   onApplyAdvisory: () => void;
+  onStartDirections?: () => void;
 }
 
 export function RouteCard({
@@ -20,6 +29,7 @@ export function RouteCard({
   onSelect,
   onHover,
   onApplyAdvisory,
+  onStartDirections,
 }: RouteCardProps) {
   const telemetrySummary = useMemo(() => {
     if (route.checkpoints.length === 0) return null;
@@ -182,6 +192,23 @@ export function RouteCard({
           />
         </div>
       </button>
+
+      {onStartDirections && route.directions && route.directions.length > 0 && (
+        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2 dark:border-slate-800">
+          <span className="font-mono-num text-[11px] opacity-70">
+            {route.directions.length} turn steps ready
+          </span>
+          <button
+            type="button"
+            data-testid={`route-directions-btn-${route.route_id}`}
+            onClick={onStartDirections}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+          >
+            <Navigation aria-hidden="true" className="h-3.5 w-3.5" />
+            Directions
+          </button>
+        </div>
+      )}
     </article>
   );
 }

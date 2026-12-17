@@ -18,6 +18,7 @@ import {
 import { formatUtcForDatetimeLocal, getNextRoundedHourLocalValue } from '../utils/formatters';
 
 export type AnalyticsDeckTab = 'heatmap' | 'profile' | 'segments';
+export type SidebarTab = 'routes' | 'directions';
 
 const RECENT_TRIPS_KEY = 'spotter-recent-trips';
 
@@ -315,6 +316,10 @@ interface TripState {
   fitBoundsNonce: number;
   mapPickTarget: MapPickTarget;
   bottomDeckTab: AnalyticsDeckTab;
+  sidebarTab: SidebarTab;
+  activeStepIndex: number | null;
+  isAutoDriving: boolean;
+  autoRotateCamera: boolean;
 
   setOrigin: (place: PlaceSelection | null) => void;
   setDestination: (place: PlaceSelection | null) => void;
@@ -336,6 +341,14 @@ interface TripState {
   setIsPlaying: (playing: boolean) => void;
   setPlaybackSpeed: (speed: 1 | 2 | 4) => void;
   setBottomDeckTab: (tab: AnalyticsDeckTab) => void;
+  setSidebarTab: (tab: SidebarTab) => void;
+  setActiveStepIndex: (idx: number | null) => void;
+  startNavigation: (routeId?: string, stepIndex?: number) => void;
+  nextNavigationStep: () => void;
+  prevNavigationStep: () => void;
+  exitNavigation: () => void;
+  setIsAutoDriving: (driving: boolean) => void;
+  setAutoRotateCamera: (enabled: boolean) => void;
 
   toggleTheme: () => void;
   setBasemapStyle: (style: BasemapStyle) => void;
@@ -393,6 +406,10 @@ export const useTripStore = create<TripState>((set, get) => ({
   fitBoundsNonce: 0,
   mapPickTarget: null,
   bottomDeckTab: 'heatmap',
+  sidebarTab: 'routes',
+  activeStepIndex: null,
+  isAutoDriving: false,
+  autoRotateCamera: true,
 
   setOrigin: (origin) => set({ origin }),
   setDestination: (destination) => set({ destination }),
@@ -406,7 +423,13 @@ export const useTripStore = create<TripState>((set, get) => ({
   setLoadWeightLbs: (loadWeightLbs) => set({ loadWeightLbs }),
   setIntervalMiles: (intervalMiles) => set({ intervalMiles }),
 
-  setSelectedRouteId: (selectedRouteId) => set({ selectedRouteId, selectedCheckpointIndex: null }),
+  setSelectedRouteId: (selectedRouteId) =>
+    set({
+      selectedRouteId,
+      selectedCheckpointIndex: null,
+      activeStepIndex: null,
+      isAutoDriving: false,
+    }),
   setHoveredRouteId: (hoveredRouteId) => set({ hoveredRouteId }),
   setSelectedCheckpointIndex: (selectedCheckpointIndex) => set({ selectedCheckpointIndex }),
   setComparisonOpen: (isComparisonOpen) => set({ isComparisonOpen }),
@@ -418,6 +441,46 @@ export const useTripStore = create<TripState>((set, get) => ({
   setIsPlaying: (isPlaying) => set({ isPlaying }),
   setPlaybackSpeed: (playbackSpeed) => set({ playbackSpeed }),
   setBottomDeckTab: (bottomDeckTab) => set({ bottomDeckTab }),
+  setSidebarTab: (sidebarTab) => set({ sidebarTab }),
+  setActiveStepIndex: (activeStepIndex) => set({ activeStepIndex }),
+  startNavigation: (routeId, stepIndex = 0) =>
+    set((s) => {
+      const targetId = routeId ?? s.selectedRouteId ?? s.analysis?.recommended_route_id ?? null;
+      const route = s.analysis?.routes.find((r) => r.route_id === targetId);
+      const count = route?.directions?.length ?? 0;
+      return {
+        selectedRouteId: targetId,
+        sidebarTab: 'directions',
+        selectedCheckpointIndex: null,
+        isAutoDriving: false,
+        activeStepIndex: count > 0 ? Math.max(0, Math.min(count - 1, stepIndex)) : null,
+      };
+    }),
+  nextNavigationStep: () =>
+    set((s) => {
+      const route = s.analysis?.routes.find(
+        (r) => r.route_id === (s.selectedRouteId ?? s.analysis?.recommended_route_id)
+      );
+      const count = route?.directions?.length ?? 0;
+      if (count === 0) return {};
+      const curr = s.activeStepIndex ?? 0;
+      if (curr >= count - 1) return { isAutoDriving: false };
+      return { activeStepIndex: curr + 1 };
+    }),
+  prevNavigationStep: () =>
+    set((s) => {
+      const curr = s.activeStepIndex ?? 0;
+      return { activeStepIndex: Math.max(0, curr - 1), isAutoDriving: false };
+    }),
+  exitNavigation: () =>
+    set((s) => ({
+      activeStepIndex: null,
+      isAutoDriving: false,
+      fitBoundsNonce: s.fitBoundsNonce + 1,
+    })),
+  setIsAutoDriving: (isAutoDriving) => set({ isAutoDriving }),
+  setAutoRotateCamera: (autoRotateCamera) =>
+    set((s) => ({ autoRotateCamera, fitBoundsNonce: s.fitBoundsNonce + 1 })),
 
   setBasemapStyle: (basemapStyle) =>
     set((s) => {
@@ -497,6 +560,9 @@ export const useTripStore = create<TripState>((set, get) => ({
       hasUrlHydratedTrip: false,
       departureMode: 'live',
       bottomDeckTab: 'heatmap',
+      sidebarTab: 'routes',
+      activeStepIndex: null,
+      isAutoDriving: false,
     });
   },
 
@@ -576,6 +642,8 @@ export const useTripStore = create<TripState>((set, get) => ({
         hasUrlHydratedTrip: false,
         selectedRouteId: result.recommended_route_id,
         selectedCheckpointIndex: null,
+        activeStepIndex: null,
+        isAutoDriving: false,
         sliderHour: 0,
         recentTrips: nextRecent,
       });

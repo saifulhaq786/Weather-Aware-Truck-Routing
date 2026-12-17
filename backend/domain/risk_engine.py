@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta
 
+from domain.directions import build_navigation_steps
 from domain.geo import METERS_PER_MILE, forward_bearing_rad, sample_route_checkpoints
 from domain.models import (
     CheckpointEvaluation,
@@ -516,9 +517,9 @@ def evaluate_route(
         )
 
     last_cp = checkpoints[-1]
-    summary = summarize_checkpoints(
-        tuple(checkpoints), sum(cp.segment_miles_weight for cp in checkpoints)
-    )
+    cp_tuple = tuple(checkpoints)
+    summary = summarize_checkpoints(cp_tuple, sum(cp.segment_miles_weight for cp in cp_tuple))
+    nav_steps = build_navigation_steps(raw, label, departure_utc, cp_tuple)
     return RouteEvaluation(
         route_id=route_id,
         label=label,
@@ -533,7 +534,8 @@ def evaluate_route(
         eta_tier_used=eta_tier,
         coords=raw.coords,
         risk_summary=summary,
-        checkpoints=tuple(checkpoints),
+        checkpoints=cp_tuple,
+        navigation_steps=nav_steps,
     )
 
 
@@ -627,6 +629,7 @@ def _find_departure_advisory(
                     coords=route.coords,
                     risk_summary=shifted_summary,
                     checkpoints=tuple(updated_cps),
+                    navigation_steps=route.navigation_steps,
                 )
                 if best_candidate is None or route_sort_key(candidate_eval) < route_sort_key(
                     best_candidate
@@ -700,6 +703,7 @@ def recommend_routes(
                 coords=route.coords,
                 risk_summary=route.risk_summary,
                 checkpoints=route.checkpoints,
+                navigation_steps=route.navigation_steps,
             )
         )
 

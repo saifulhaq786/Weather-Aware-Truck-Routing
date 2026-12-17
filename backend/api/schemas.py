@@ -135,6 +135,25 @@ class GeoJsonLineStringSchema(Schema):
     coordinates: list[tuple[float, float]]  # [lng, lat] GeoJSON order
 
 
+class NavigationStepSchema(Schema):
+    step_index: int
+    maneuver: str
+    instruction: str
+    road_name: str
+    distance_miles: float
+    cumulative_miles: float
+    duration_seconds: int
+    lat: float
+    lng: float
+    bearing_deg: float
+    eta_local: str
+    timezone_abbr: str
+    eta_offset_hours: float
+    weather_risk: RiskCode
+    wind_mph: float
+    crosswind_mph: float | None = None
+
+
 class RouteOptionSchema(Schema):
     route_id: str
     label: str
@@ -156,6 +175,7 @@ class RouteOptionSchema(Schema):
     risk_breakdown: RiskBreakdownSchema
     geometry_geojson: GeoJsonLineStringSchema
     checkpoints: list[CheckpointSchema]
+    directions: list[NavigationStepSchema] = Field(default_factory=list)
 
 
 class DepartureAdvisorySchema(Schema):

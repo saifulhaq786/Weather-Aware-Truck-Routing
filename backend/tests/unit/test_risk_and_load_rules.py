@@ -175,3 +175,64 @@ def test_crosswind_and_freezing_precip_advisories() -> None:
     rule_codes = {r.code for r in cp0.triggered_rules}
     assert "FREEZING_PRECIP_ADVISORY" in rule_codes
     assert "CROSSWIND_EXPOSURE" in rule_codes
+
+    # Geometry-only fallback still generates ordered navigation steps with bearings and risk
+    assert len(eval_res.navigation_steps) >= 2
+    assert eval_res.navigation_steps[0].maneuver == "depart"
+    assert eval_res.navigation_steps[-1].maneuver == "arrive"
+    assert 250.0 <= eval_res.navigation_steps[0].bearing_deg <= 290.0
+    assert eval_res.navigation_steps[0].wind_mph == 40.0
+
+    # Anchor-based navigation steps (TomTom guidance instructions)
+    from domain.models import InstructionAnchor
+
+    anchored_raw = RawRouteData(
+        coords=((41.14, -104.82), (41.14, -105.32), (41.50, -105.32)),
+        distance_meters=90_000.0,
+        duration_seconds=4200.0,
+        source="api_primary",
+        summary_name="I-80 W",
+        instruction_anchors=(
+            InstructionAnchor(
+                point_index=0,
+                route_offset_meters=0.0,
+                travel_time_seconds=0.0,
+                road_name="I-80 W",
+                maneuver="DEPART",
+                instruction="Depart West on I-80 W",
+            ),
+            InstructionAnchor(
+                point_index=1,
+                route_offset_meters=42_000.0,
+                travel_time_seconds=1800.0,
+                road_name="US-30 N",
+                maneuver="TURN_RIGHT",
+                instruction="Turn right onto US-30 N",
+            ),
+            InstructionAnchor(
+                point_index=2,
+                route_offset_meters=90_000.0,
+                travel_time_seconds=4200.0,
+                road_name="US-30 N",
+                maneuver="ARRIVE",
+                instruction="Arrive at Laramie",
+            ),
+        ),
+    )
+    anchored_eval = evaluate_route(
+        route_id="route_2",
+        label="I-80 W / US-30 N",
+        raw=anchored_raw,
+        departure_utc=t0,
+        load_weight_lbs=35_000.0,
+        interval_miles=25,
+        grid_nodes=[(41.14, -104.82), (41.50, -105.32)],
+        grid_series=[series, series],
+    )
+    assert [s.maneuver for s in anchored_eval.navigation_steps] == [
+        "depart",
+        "turn_right",
+        "arrive",
+    ]
+    assert anchored_eval.navigation_steps[1].instruction == "Turn right onto US-30 N"
+    assert anchored_eval.navigation_steps[1].distance_miles > 25.0

@@ -68,6 +68,9 @@ def _serialize_raw_route(route: RawRouteData) -> dict[str, Any]:
                 "route_offset_meters": a.route_offset_meters,
                 "travel_time_seconds": a.travel_time_seconds,
                 "road_name": a.road_name,
+                "maneuver": a.maneuver,
+                "instruction": a.instruction,
+                "exit_number": a.exit_number,
             }
             for a in route.instruction_anchors
         ],
@@ -77,6 +80,8 @@ def _serialize_raw_route(route: RawRouteData) -> dict[str, Any]:
                 "duration_seconds": s.duration_seconds,
                 "coords": [[lat, lng] for lat, lng in s.coords],
                 "road_name": s.road_name,
+                "maneuver": s.maneuver,
+                "instruction": s.instruction,
             }
             for s in route.steps
         ],
@@ -102,6 +107,9 @@ def _deserialize_raw_route(data: dict[str, Any]) -> RawRouteData:
                 route_offset_meters=float(a["route_offset_meters"]),
                 travel_time_seconds=float(a["travel_time_seconds"]),
                 road_name=str(a.get("road_name", "")),
+                maneuver=str(a.get("maneuver", "")),
+                instruction=str(a.get("instruction", "")),
+                exit_number=str(a.get("exit_number", "")),
             )
             for a in data.get("instruction_anchors", [])
         ),
@@ -111,6 +119,8 @@ def _deserialize_raw_route(data: dict[str, Any]) -> RawRouteData:
                 duration_seconds=float(s["duration_seconds"]),
                 coords=tuple((float(p[0]), float(p[1])) for p in s.get("coords", [])),
                 road_name=str(s.get("road_name", "")),
+                maneuver=str(s.get("maneuver", "")),
+                instruction=str(s.get("instruction", "")),
             )
             for s in data.get("steps", [])
         ),
@@ -308,7 +318,7 @@ async def _fetch_3_routes_with_fallbacks(
     dep_hour = departure_utc.astimezone(UTC).strftime("%Y%m%d%H")
     weight_bucket = round(load_weight_lbs / 10_000.0) * 10_000
     rt_key = (
-        f"rt:v1:{origin_lat:.4f},{origin_lng:.4f}:"
+        f"rt:v2:{origin_lat:.4f},{origin_lng:.4f}:"
         f"{dest_lat:.4f},{dest_lng:.4f}:{dep_hour}:{weight_bucket}"
     )
 
@@ -708,6 +718,27 @@ async def analyze_trip(
                     "type": "LineString",
                     "coordinates": [(round(lng, 6), round(lat, 6)) for lat, lng in r.coords],
                 },
+                "directions": [
+                    {
+                        "step_index": st.step_index,
+                        "maneuver": st.maneuver,
+                        "instruction": st.instruction,
+                        "road_name": st.road_name,
+                        "distance_miles": st.distance_miles,
+                        "cumulative_miles": st.cumulative_miles,
+                        "duration_seconds": st.duration_seconds,
+                        "lat": st.lat,
+                        "lng": st.lng,
+                        "bearing_deg": st.bearing_deg,
+                        "eta_local": st.eta_local_iso,
+                        "timezone_abbr": st.timezone_abbr,
+                        "eta_offset_hours": st.eta_offset_hours,
+                        "weather_risk": st.weather_risk,
+                        "wind_mph": st.wind_mph,
+                        "crosswind_mph": st.crosswind_mph,
+                    }
+                    for st in r.navigation_steps
+                ],
                 "checkpoints": [
                     {
                         "checkpoint_index": cp.checkpoint_index,

@@ -14,6 +14,7 @@ export function RouteCardList() {
   const setHoveredRouteId = useTripStore((s) => s.setHoveredRouteId);
   const setComparisonOpen = useTripStore((s) => s.setComparisonOpen);
   const applyDepartureAdvisory = useTripStore((s) => s.applyDepartureAdvisory);
+  const startNavigation = useTripStore((s) => s.startNavigation);
 
   if (isLoading) {
     return <LoadingSkeletons />;
@@ -60,6 +61,7 @@ export function RouteCardList() {
           onSelect={(id) => setSelectedRouteId(id)}
           onHover={(id) => setHoveredRouteId(id)}
           onApplyAdvisory={() => void applyDepartureAdvisory()}
+          onStartDirections={() => startNavigation(route.route_id, 0)}
         />
       ))}
 

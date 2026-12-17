@@ -1,5 +1,6 @@
 import {
   CloudRain,
+  Compass,
   Crosshair,
   Eye,
   EyeOff,
@@ -39,6 +40,7 @@ export function LayerSwitcher() {
   const resolvedTheme = useTripStore((s) => s.resolvedTheme);
   const basemapStyle = useTripStore((s) => s.basemapStyle);
   const mapProjection = useTripStore((s) => s.mapProjection);
+  const autoRotateCamera = useTripStore((s) => s.autoRotateCamera);
 
   const setHeatmapMetric = useTripStore((s) => s.setHeatmapMetric);
   const setHeatmapVisible = useTripStore((s) => s.setHeatmapVisible);
@@ -46,6 +48,7 @@ export function LayerSwitcher() {
   const toggleTheme = useTripStore((s) => s.toggleTheme);
   const setBasemapStyle = useTripStore((s) => s.setBasemapStyle);
   const setMapProjection = useTripStore((s) => s.setMapProjection);
+  const setAutoRotateCamera = useTripStore((s) => s.setAutoRotateCamera);
   const triggerFitBounds = useTripStore((s) => s.triggerFitBounds);
   const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
 
@@ -117,6 +120,31 @@ export function LayerSwitcher() {
           <span className="hidden sm:inline">
             {mapProjection === 'globe' ? '3D Globe' : '2D Map'}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAutoRotateCamera(!autoRotateCamera)}
+          data-testid="orient-toggle-btn"
+          aria-pressed={autoRotateCamera}
+          aria-label={
+            autoRotateCamera
+              ? 'Route-Up camera orientation active (click for North-Up)'
+              : 'North-Up camera active (click for Route-Up orientation)'
+          }
+          title={
+            autoRotateCamera
+              ? 'Route-Up: automatically rotates map along corridor & turns'
+              : 'North-Up: locks map facing North'
+          }
+          className={`inline-flex min-h-8 items-center gap-1 rounded-xl border px-2 text-xs font-semibold transition sm:min-h-9 sm:px-2.5 ${
+            autoRotateCamera
+              ? 'border-cyan-500/50 bg-cyan-50/90 text-[#0369a1] dark:border-cyan-500/40 dark:bg-cyan-950/60 dark:text-cyan-300'
+              : 'border-sky-200/80 bg-white/80 text-[#335068] hover:bg-sky-50 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200'
+          }`}
+        >
+          <Compass aria-hidden="true" className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">{autoRotateCamera ? 'Route-Up' : 'North-Up'}</span>
         </button>
 
         {analysis && (

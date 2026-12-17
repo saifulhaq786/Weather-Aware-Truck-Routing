@@ -278,12 +278,21 @@ class HereRoutingProvider:
                 for act in actions:
                     if not isinstance(act, dict):
                         continue
+                    act_name = str(act.get("action") or "")
+                    act_dir = str(act.get("direction") or "")
                     steps.append(
                         RouteStep(
                             distance_meters=float(act.get("length", 0.0)),
                             duration_seconds=float(act.get("duration", 0.0)),
                             coords=(),
-                            road_name=str(act.get("instruction", "")),
+                            road_name=str(
+                                act.get("nextRoad", {}).get("name", [{}])[0].get("value", "")
+                                if isinstance(act.get("nextRoad"), dict)
+                                and act.get("nextRoad", {}).get("name")
+                                else ""
+                            ),
+                            maneuver=f"{act_name}_{act_dir}".strip("_"),
+                            instruction=str(act.get("instruction", "")),
                         )
                     )
 

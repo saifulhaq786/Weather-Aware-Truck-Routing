@@ -8,6 +8,7 @@ import Map, {
   Source,
 } from '@vis.gl/react-maplibre';
 import type { MapLayerMouseEvent, MapRef } from '@vis.gl/react-maplibre';
+import { Navigation2 } from 'lucide-react';
 import { type Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -27,6 +28,44 @@ import { CorridorAnalyticsDeck } from '../routes/CorridorAnalyticsDeck';
 import { CheckpointInspector } from './CheckpointInspector';
 import { LayerSwitcher } from './LayerSwitcher';
 import { MapLegend } from './MapLegend';
+import { NavigationHudBanner } from './NavigationHudBanner';
+
+function computeBearingDeg(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const p1 = toRad(lat1);
+  const p2 = toRad(lat2);
+  const dl = toRad(lng2 - lng1);
+  const y = Math.sin(dl) * Math.cos(p2);
+  const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+function getBoundsFromLngLatCoords(
+  coords: Array<[number, number]>,
+  fallbackBbox?: [number, number, number, number]
+): [[number, number], [number, number]] {
+  if (coords.length >= 2) {
+    let minLng = Infinity;
+    let minLat = Infinity;
+    let maxLng = -Infinity;
+    let maxLat = -Infinity;
+    for (const [lng, lat] of coords) {
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+    return [
+      [minLng, minLat],
+      [maxLng, maxLat],
+    ];
+  }
+  const [w, s, e, n] = fallbackBbox ?? [-120, 25, -70, 49];
+  return [
+    [w, s],
+    [e, n],
+  ];
+}
 import {
   buildCheckpointsGeoJson,
   buildRoutesGeoJson,
@@ -73,6 +112,8 @@ export function RouteMap() {
   const setSelectedCheckpointIndex = useTripStore((s) => s.setSelectedCheckpointIndex);
   const setMapPickTarget = useTripStore((s) => s.setMapPickTarget);
   const pickLocationFromMap = useTripStore((s) => s.pickLocationFromMap);
+  const activeStepIndex = useTripStore((s) => s.activeStepIndex);
+  const autoRotateCamera = useTripStore((s) => s.autoRotateCamera);
 
   const mapWrapperRef = useRef<MapRef | null>(null);
   const nativeMapRef = useRef<MapLibreMap | null>(null);
@@ -84,6 +125,7 @@ export function RouteMap() {
   const [hoverPill, setHoverPill] = useState<HoverPillState | null>(null);
   const [cursorPointer, setCursorPointer] = useState(false);
   const [mapVersion, setMapVersion] = useState(0);
+  const [mapReadyCount, setMapReadyCount] = useState(0);
 
   const basemapStyle = useTripStore((s) => s.basemapStyle);
   const mapProjection = useTripStore((s) => s.mapProjection);
@@ -131,25 +173,118 @@ export function RouteMap() {
     return () => window.removeEventListener('keydown', onKey);
   }, [mapPickTarget, setMapPickTarget]);
 
-  // Fit bounds when analysis loads or user clicks Fit Corridor
+  // Pre-analysis auto-focus: fly to single picked place OR frame & orient Origin -> Destination
+  useEffect(() => {
+    const map = nativeMapRef.current;
+    if (!map || analysis) return;
+    if (origin && destination) {
+      const isDesktop = window.innerWidth >= 1024;
+      const corridorBearing = computeBearingDeg(
+        origin.lat,
+        origin.lng,
+        destination.lat,
+        destination.lng
+      );
+      map.fitBounds(
+        [
+          [Math.min(origin.lng, destination.lng), Math.min(origin.lat, destination.lat)],
+          [Math.max(origin.lng, destination.lng), Math.max(origin.lat, destination.lat)],
+        ],
+        {
+          padding: isDesktop
+            ? { top: 100, right: 68, bottom: 150, left: 68 }
+            : { top: 90, right: 28, bottom: 230, left: 28 },
+          bearing: autoRotateCamera ? corridorBearing : 0,
+          pitch: autoRotateCamera ? 24 : 0,
+          duration: 850,
+          maxZoom: 11,
+        }
+      );
+    } else if (origin || destination) {
+      const target = origin ?? destination;
+      if (target) {
+        map.flyTo({
+          center: [target.lng, target.lat],
+          zoom: Math.max(map.getZoom(), 8.5),
+          pitch: 20,
+          bearing: 0,
+          duration: 800,
+          essential: true,
+        });
+      }
+    }
+  }, [origin, destination, analysis, autoRotateCamera, mapReadyCount]);
+
+  // Fit bounds & orient along active route whenever analysis loads, route switches, or Fit is clicked
+  useEffect(() => {
+    const map = nativeMapRef.current;
+    if (!map || !analysis || activeStepIndex !== null) return;
+    const routeObj =
+      analysis.routes.find(
+        (r) => r.route_id === (selectedRouteId ?? analysis.recommended_route_id)
+      ) ?? analysis.routes[0];
+    const bounds = getBoundsFromLngLatCoords(
+      routeObj?.geometry_geojson.coordinates ?? [],
+      analysis.heatmap.grid.bbox
+    );
+    const corridorBearing = computeBearingDeg(
+      analysis.origin.lat,
+      analysis.origin.lng,
+      analysis.destination.lat,
+      analysis.destination.lng
+    );
+    const isDesktop = window.innerWidth >= 1024;
+    map.fitBounds(bounds, {
+      padding: isDesktop
+        ? { top: 96, right: 56, bottom: 165, left: 56 }
+        : { top: 90, right: 24, bottom: 220, left: 24 },
+      bearing: autoRotateCamera ? corridorBearing : 0,
+      pitch: autoRotateCamera ? 24 : 0,
+      duration: 750,
+    });
+  }, [analysis, selectedRouteId, fitBoundsNonce, autoRotateCamera, activeStepIndex, mapReadyCount]);
+
+  // Google-Maps turn-by-turn camera follow + checkpoint inspection auto-focus
   useEffect(() => {
     const map = nativeMapRef.current;
     if (!map || !analysis) return;
-    const [w, s, e, n] = analysis.heatmap.grid.bbox;
-    const isDesktop = window.innerWidth >= 1024;
-    map.fitBounds(
-      [
-        [w, s],
-        [e, n],
-      ],
-      {
-        padding: isDesktop
-          ? { top: 88, right: 48, bottom: 136, left: 48 }
-          : { top: 88, right: 20, bottom: 220, left: 20 },
-        duration: 650,
+    const routeObj =
+      analysis.routes.find(
+        (r) => r.route_id === (selectedRouteId ?? analysis.recommended_route_id)
+      ) ?? analysis.routes[0];
+    if (!routeObj) return;
+
+    if (activeStepIndex !== null && routeObj.directions) {
+      const step = routeObj.directions[activeStepIndex];
+      if (step) {
+        map.flyTo({
+          center: [step.lng, step.lat],
+          zoom: step.maneuver === 'arrive' ? 13.5 : 11.8,
+          bearing: autoRotateCamera ? step.bearing_deg : 0,
+          pitch: 52,
+          duration: 850,
+          essential: true,
+        });
       }
-    );
-  }, [analysis, fitBoundsNonce]);
+      return;
+    }
+
+    if (selectedCheckpointIndex !== null) {
+      const cp = routeObj.checkpoints.find((c) => c.checkpoint_index === selectedCheckpointIndex);
+      if (cp) {
+        map.easeTo({
+          center: [cp.lng, cp.lat],
+          zoom: Math.max(map.getZoom(), 7.8),
+          bearing:
+            autoRotateCamera && cp.route_bearing_deg != null
+              ? cp.route_bearing_deg
+              : map.getBearing(),
+          pitch: autoRotateCamera ? 34 : map.getPitch(),
+          duration: 550,
+        });
+      }
+    }
+  }, [analysis, selectedRouteId, activeStepIndex, selectedCheckpointIndex, autoRotateCamera]);
 
   const initialHeatmapUrl = useMemo(() => {
     if (!analysis) return undefined;
@@ -192,6 +327,7 @@ export function RouteMap() {
     if (engineRef.current) {
       renderHeatmapFrame(engineRef.current, sliderHour, heatmapMetric, map);
     }
+    setMapReadyCount((c) => c + 1);
   }, [syncBeforeId, sliderHour, heatmapMetric]);
 
   const handleMouseMove = useCallback((e: MapLayerMouseEvent) => {
@@ -244,6 +380,39 @@ export function RouteMap() {
   const highlightRouteId = hoveredRouteId ?? activeRouteId;
   const originMarkerPoint = analysis?.origin ?? origin;
   const destMarkerPoint = analysis?.destination ?? destination;
+  const activeRouteObj = useMemo(
+    () =>
+      analysis
+        ? (analysis.routes.find((r) => r.route_id === activeRouteId) ?? analysis.routes[0])
+        : undefined,
+    [analysis, activeRouteId]
+  );
+  const activeNavStep =
+    activeStepIndex !== null && activeRouteObj?.directions
+      ? activeRouteObj.directions[activeStepIndex]
+      : undefined;
+  const previewLineGeoJson = useMemo(
+    () =>
+      !analysis && origin && destination
+        ? {
+            type: 'FeatureCollection' as const,
+            features: [
+              {
+                type: 'Feature' as const,
+                properties: {},
+                geometry: {
+                  type: 'LineString' as const,
+                  coordinates: [
+                    [origin.lng, origin.lat],
+                    [destination.lng, destination.lat],
+                  ],
+                },
+              },
+            ],
+          }
+        : null,
+    [analysis, origin, destination]
+  );
 
   const heatmapCoords:
     [[number, number], [number, number], [number, number], [number, number]] | null = analysis
@@ -327,6 +496,22 @@ export function RouteMap() {
                 'raster-opacity': heatmapOpacity,
                 'raster-resampling': 'linear',
                 'raster-fade-duration': 0,
+              }}
+            />
+          </Source>
+        )}
+
+        {previewLineGeoJson && (
+          <Source id="preview-corridor" type="geojson" data={previewLineGeoJson}>
+            <Layer
+              id="preview-corridor-line"
+              type="line"
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': resolvedTheme === 'dark' ? '#38BDF8' : '#0284C7',
+                'line-width': 3.5,
+                'line-opacity': 0.8,
+                'line-dasharray': [2, 2],
               }}
             />
           </Source>
@@ -516,6 +701,22 @@ export function RouteMap() {
             </div>
           </Marker>
         )}
+        {activeNavStep && (
+          <Marker
+            longitude={activeNavStep.lng}
+            latitude={activeNavStep.lat}
+            rotation={activeNavStep.bearing_deg}
+            rotationAlignment="map"
+            anchor="center"
+          >
+            <div
+              aria-label="Active navigation heading marker"
+              className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-emerald-600 text-white shadow-xl ring-4 ring-emerald-400/40"
+            >
+              <Navigation2 aria-hidden="true" className="h-4.5 w-4.5 fill-current" />
+            </div>
+          </Marker>
+        )}
       </Map>
 
       {/* Lightweight single floating hover pill (never 900 DOM elements) */}
@@ -537,7 +738,7 @@ export function RouteMap() {
       {/* Map UI HUD Overlay */}
       <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 pb-34 sm:p-4 sm:pb-34 lg:pb-4">
         <div className="flex flex-wrap items-start justify-between gap-2 pl-12 sm:pl-10">
-          <div>
+          <div className="flex flex-col gap-2">
             {mapPickTarget && (
               <div
                 role="status"
@@ -557,6 +758,7 @@ export function RouteMap() {
                 </button>
               </div>
             )}
+            <NavigationHudBanner />
           </div>
           <LayerSwitcher />
         </div>

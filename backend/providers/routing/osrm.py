@@ -74,12 +74,19 @@ def _parse_osrm_route(
                         decode_polyline(st_geom, precision=6) if isinstance(st_geom, str) else ()
                     )
                     one_leg_pts.extend(st_coords)
+                    raw_man = st.get("maneuver")
+                    m_str = ""
+                    if isinstance(raw_man, dict):
+                        m_type = str(raw_man.get("type") or "")
+                        m_mod = str(raw_man.get("modifier") or "")
+                        m_str = f"{m_type}_{m_mod}".strip("_")
                     steps.append(
                         RouteStep(
                             distance_meters=float(st.get("distance") or 0.0),
                             duration_seconds=float(st.get("duration") or 0.0),
                             coords=st_coords,
                             road_name=str(st.get("ref") or st.get("name") or ""),
+                            maneuver=m_str,
                         )
                     )
             if len(one_leg_pts) >= 2:

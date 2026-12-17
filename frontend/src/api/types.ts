@@ -10,6 +10,7 @@ export type TriggeredRule = components['schemas']['TriggeredRuleSchema'];
 export type HeatmapPayload = components['schemas']['HeatmapPayloadSchema'];
 export type DepartureAdvisory = components['schemas']['DepartureAdvisorySchema'];
 export type WeatherAlert = components['schemas']['WeatherAlertSchema'];
+export type NavigationStep = components['schemas']['NavigationStepSchema'];
 export type RiskLevelCode = Checkpoint['final_risk'];
 export type SamplingInterval = TripAnalyzeRequest['interval_miles'];
 

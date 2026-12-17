@@ -1,9 +1,19 @@
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Edit3, History, Truck } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Edit3,
+  History,
+  List,
+  Navigation,
+  Truck,
+} from 'lucide-react';
 import { pingHealthWarmup } from '../../api/trips';
 import { useTripStore } from '../../store/useTripStore';
 import { TripInputForm } from '../input/TripInputForm';
 import { RouteMap } from '../map/RouteMap';
+import { DirectionsPanel } from '../routes/DirectionsPanel';
 import { GoldenPresetsBar } from '../routes/GoldenPresetsBar';
 import { RouteCardList } from '../routes/RouteCardList';
 import { CorridorDashboardBar } from './CorridorDashboardBar';
@@ -44,14 +54,31 @@ export function CommandCenterLayout({ onNavigateHome }: CommandCenterLayoutProps
   const isLoading = useTripStore((s) => s.isLoading);
   const hasUrlHydratedTrip = useTripStore((s) => s.hasUrlHydratedTrip);
   const recentTrips = useTripStore((s) => s.recentTrips);
+  const selectedRouteId = useTripStore((s) => s.selectedRouteId);
+  const sidebarTab = useTripStore((s) => s.sidebarTab);
+  const activeStepIndex = useTripStore((s) => s.activeStepIndex);
   const clearError = useTripStore((s) => s.clearError);
   const runAnalysis = useTripStore((s) => s.runAnalysis);
   const loadRecentTrip = useTripStore((s) => s.loadRecentTrip);
+  const setSidebarTab = useTripStore((s) => s.setSidebarTab);
   const syncSystemTheme = useTripStore((s) => s.syncSystemTheme);
 
   const [formCollapsed, setFormCollapsed] = useState(false);
   const [mobileSnap, setMobileSnap] = useState<MobileSnap>('half');
   const hydratedRunStartedRef = useRef(false);
+
+  const activeRouteDirectionsCount =
+    (
+      analysis?.routes.find(
+        (r) => r.route_id === (selectedRouteId ?? analysis.recommended_route_id)
+      ) ?? analysis?.routes[0]
+    )?.directions?.length ?? 0;
+
+  useEffect(() => {
+    if (!isDesktop && activeStepIndex !== null) {
+      setMobileSnap('peek');
+    }
+  }, [isDesktop, activeStepIndex]);
 
   useEffect(() => {
     if (
@@ -190,7 +217,46 @@ export function CommandCenterLayout({ onNavigateHome }: CommandCenterLayoutProps
               />
             )}
 
-            <RouteCardList />
+            {analysis && (
+              <div
+                role="tablist"
+                aria-label="Sidebar corridor view"
+                className="grid grid-cols-2 gap-1 rounded-xl border border-sky-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/80"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="sidebar-tab-routes"
+                  aria-selected={sidebarTab === 'routes'}
+                  onClick={() => setSidebarTab('routes')}
+                  className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'routes'
+                      ? 'bg-white text-[#0369a1] shadow-xs dark:bg-slate-800 dark:text-cyan-300'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <List aria-hidden="true" className="h-3.5 w-3.5" />
+                  Routes ({analysis.routes.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="sidebar-tab-directions"
+                  aria-selected={sidebarTab === 'directions'}
+                  onClick={() => setSidebarTab('directions')}
+                  className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'directions'
+                      ? 'bg-white text-[#0369a1] shadow-xs dark:bg-slate-800 dark:text-cyan-300'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Navigation aria-hidden="true" className="h-3.5 w-3.5" />
+                  Directions ({activeRouteDirectionsCount})
+                </button>
+              </div>
+            )}
+
+            {sidebarTab === 'directions' && analysis ? <DirectionsPanel /> : <RouteCardList />}
 
             {!analysis && recentTrips.length > 0 && (
               <div
@@ -302,7 +368,43 @@ export function CommandCenterLayout({ onNavigateHome }: CommandCenterLayoutProps
                 onDismiss={clearError}
               />
             )}
-            <RouteCardList />
+            {analysis && (
+              <div
+                role="tablist"
+                aria-label="Mobile corridor view"
+                className="grid grid-cols-2 gap-1 rounded-xl border border-sky-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/80"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sidebarTab === 'routes'}
+                  onClick={() => setSidebarTab('routes')}
+                  className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'routes'
+                      ? 'bg-white text-[#0369a1] shadow-xs dark:bg-slate-800 dark:text-cyan-300'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <List aria-hidden="true" className="h-3.5 w-3.5" />
+                  Routes ({analysis.routes.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sidebarTab === 'directions'}
+                  onClick={() => setSidebarTab('directions')}
+                  className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                    sidebarTab === 'directions'
+                      ? 'bg-white text-[#0369a1] shadow-xs dark:bg-slate-800 dark:text-cyan-300'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <Navigation aria-hidden="true" className="h-3.5 w-3.5" />
+                  Directions ({activeRouteDirectionsCount})
+                </button>
+              </div>
+            )}
+            {sidebarTab === 'directions' && analysis ? <DirectionsPanel /> : <RouteCardList />}
             {(!analysis || mobileSnap === 'full') && (
               <>
                 <TripInputForm onSubmitted={() => setMobileSnap('half')} />

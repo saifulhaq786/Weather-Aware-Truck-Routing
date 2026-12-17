@@ -340,6 +340,44 @@ export interface components {
       /** Wind Stops Mph */
       wind_stops_mph?: number[];
     };
+    /** NavigationStepSchema */
+    NavigationStepSchema: {
+      /** Bearing Deg */
+      bearing_deg: number;
+      /** Crosswind Mph */
+      crosswind_mph?: number | null;
+      /** Cumulative Miles */
+      cumulative_miles: number;
+      /** Distance Miles */
+      distance_miles: number;
+      /** Duration Seconds */
+      duration_seconds: number;
+      /** Eta Local */
+      eta_local: string;
+      /** Eta Offset Hours */
+      eta_offset_hours: number;
+      /** Instruction */
+      instruction: string;
+      /** Lat */
+      lat: number;
+      /** Lng */
+      lng: number;
+      /** Maneuver */
+      maneuver: string;
+      /** Road Name */
+      road_name: string;
+      /** Step Index */
+      step_index: number;
+      /** Timezone Abbr */
+      timezone_abbr: string;
+      /**
+       * Weather Risk
+       * @enum {string}
+       */
+      weather_risk: 'LOW' | 'MODERATE' | 'HIGH' | 'SEVERE' | 'NO_TRAVEL';
+      /** Wind Mph */
+      wind_mph: number;
+    };
     /** RiskBreakdownSchema */
     RiskBreakdownSchema: {
       /** High Miles */
@@ -359,6 +397,8 @@ export interface components {
       avg_risk_score: number;
       /** Checkpoints */
       checkpoints: components['schemas']['CheckpointSchema'][];
+      /** Directions */
+      directions?: components['schemas']['NavigationStepSchema'][];
       /** Duration Seconds */
       duration_seconds: number;
       /** Eta Arrival Local */

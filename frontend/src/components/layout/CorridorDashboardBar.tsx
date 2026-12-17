@@ -8,6 +8,7 @@ import {
   Compass,
   Crosshair,
   Globe2,
+  Navigation,
   RefreshCw,
   Share2,
   ShieldAlert,
@@ -72,6 +73,7 @@ export function CorridorDashboardBar() {
   const setComparisonOpen = useTripStore((s) => s.setComparisonOpen);
   const triggerFitBounds = useTripStore((s) => s.triggerFitBounds);
   const refreshLiveAnalysis = useTripStore((s) => s.refreshLiveAnalysis);
+  const startNavigation = useTripStore((s) => s.startNavigation);
 
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -311,6 +313,18 @@ export function CorridorDashboardBar() {
             </span>
           </div>
           <div className="mt-1 flex flex-wrap items-center justify-end gap-1">
+            {activeRoute.directions && activeRoute.directions.length > 0 && (
+              <button
+                type="button"
+                data-testid="top-start-directions-btn"
+                onClick={() => startNavigation(activeRoute.route_id, 0)}
+                title="Start Google-Maps-style turn-by-turn directions with route camera rotation"
+                className="inline-flex min-h-7 items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2 text-[11px] font-semibold text-[#0369a1] transition hover:bg-sky-500/25 dark:text-cyan-300"
+              >
+                <Navigation aria-hidden="true" className="h-3 w-3" />
+                Directions
+              </button>
+            )}
             {metrics.worstCp && (
               <button
                 type="button"

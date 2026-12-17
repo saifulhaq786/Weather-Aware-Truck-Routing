@@ -115,6 +115,9 @@ def _parse_tomtom_route(
                     route_offset_meters=float(offset_m or 0.0),
                     travel_time_seconds=float(travel_s),
                     road_name=road,
+                    maneuver=str(inst.get("maneuver") or ""),
+                    instruction=str(inst.get("message") or ""),
+                    exit_number=str(inst.get("exitNumber") or ""),
                 )
             )
         label = _extract_highway_label(
@@ -161,7 +164,7 @@ class TomTomRoutingProvider:
             "traffic": "true",
             "departAt": clamp_tomtom_depart_at(departure_utc),
             "computeTravelTimeFor": "all",
-            "instructionsType": "coded",
+            "instructionsType": "text",
             "routeRepresentation": "polyline",
         }
         if max_alternatives > 0:

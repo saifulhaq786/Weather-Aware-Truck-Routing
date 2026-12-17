@@ -29,6 +29,63 @@ function buildMockTripResponse(checkpointCountPerRoute = 18) {
     }
   }
 
+  const makeDirections = (hasHazardTurn: boolean) => [
+    {
+      step_index: 0,
+      maneuver: 'depart',
+      instruction: 'Depart West on I-80 W',
+      road_name: 'I-80 W',
+      distance_miles: 180.0,
+      cumulative_miles: 0,
+      duration_seconds: 9600,
+      lat: 41.14,
+      lng: -104.82,
+      bearing_deg: 272.0,
+      eta_local: '2026-12-15T08:00:00-07:00',
+      timezone_abbr: 'MST',
+      eta_offset_hours: 0,
+      weather_risk: 'LOW',
+      wind_mph: 18.0,
+      crosswind_mph: 10.5,
+    },
+    {
+      step_index: 1,
+      maneuver: 'merge',
+      instruction: 'Merge onto I-70 W toward Grand Junction',
+      road_name: 'I-70 W',
+      distance_miles: 260.0,
+      cumulative_miles: 180.0,
+      duration_seconds: 14000,
+      lat: 40.9,
+      lng: -108.55,
+      bearing_deg: 264.0,
+      eta_local: '2026-12-15T10:45:00-07:00',
+      timezone_abbr: 'MST',
+      eta_offset_hours: 2.75,
+      weather_risk: hasHazardTurn ? 'NO_TRAVEL' : 'LOW',
+      wind_mph: hasHazardTurn ? 47.2 : 18.0,
+      crosswind_mph: hasHazardTurn ? 38.5 : 10.5,
+    },
+    {
+      step_index: 2,
+      maneuver: 'arrive',
+      instruction: 'Arrive at Salt Lake City, UT',
+      road_name: '',
+      distance_miles: 0,
+      cumulative_miles: 440.0,
+      duration_seconds: 0,
+      lat: 40.76,
+      lng: -111.89,
+      bearing_deg: 270.0,
+      eta_local: '2026-12-15T15:57:00-07:00',
+      timezone_abbr: 'MST',
+      eta_offset_hours: 7.95,
+      weather_risk: 'LOW',
+      wind_mph: 14.0,
+      crosswind_mph: 6.0,
+    },
+  ];
+
   const makeCheckpoints = (_routeId: string, hasNoTravel: boolean) =>
     Array.from({ length: checkpointCountPerRoute }, (_, idx) => ({
       checkpoint_index: idx,
@@ -151,6 +208,7 @@ function buildMockTripResponse(checkpointCountPerRoute = 18) {
           ],
         },
         checkpoints: makeCheckpoints('route_2', false),
+        directions: makeDirections(false),
       },
       {
         route_id: 'route_1',
@@ -186,6 +244,7 @@ function buildMockTripResponse(checkpointCountPerRoute = 18) {
           ],
         },
         checkpoints: makeCheckpoints('route_1', true),
+        directions: makeDirections(true),
       },
       {
         route_id: 'route_3',
@@ -221,6 +280,7 @@ function buildMockTripResponse(checkpointCountPerRoute = 18) {
           ],
         },
         checkpoints: makeCheckpoints('route_3', false),
+        directions: makeDirections(false),
       },
     ],
     heatmap: {
@@ -352,6 +412,18 @@ test('GS-1 route recommendation, 60fps heatmap scrub, layer switches, and zero-D
   // Assert zero DOM checkpoint markers even with 900 total checkpoints (only Origin A + Dest B)
   const domMarkers = await page.locator('.maplibregl-marker').count();
   expect(domMarkers).toBeLessThanOrEqual(2);
+
+  // Verify Google-Maps-style turn-by-turn Directions navigation & HUD stepping
+  await page.getByTestId('route-directions-btn-route_2').click();
+  await expect(page.getByTestId('directions-panel')).toBeVisible();
+  await expect(page.getByTestId('navigation-hud-banner')).toContainText('Depart West on I-80 W');
+  await page.getByRole('button', { name: 'Next turn step' }).click();
+  await expect(page.getByTestId('navigation-hud-banner')).toContainText(
+    'Merge onto I-70 W toward Grand Junction'
+  );
+  await page.getByTestId('exit-navigation-btn').click();
+  await expect(page.getByTestId('navigation-hud-banner')).toBeHidden();
+  await page.getByTestId('sidebar-tab-routes').click();
 
   // Run 4x heatmap playback and check JS frame rendering budget
   await page.getByTestId('speed-4x').click();
